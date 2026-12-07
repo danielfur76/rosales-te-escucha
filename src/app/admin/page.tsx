@@ -1,0 +1,482 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import dynamic from "next/dynamic";
+import type { Categoria, HistorialEstado, Localidad, Novedad, Reclamo } from "@/types";
+import { ESTADOS_RECLAMO } from "@/lib/catalogos";
+import { estadoClase, estadoLabel, formatDate, prioridadClase, prioridadLabel } from "@/lib/client";
+
+const MapaSinSSR = dynamic(() => import("@/components/AdminMapa"), { ssr: false });
+
+interface Stats {
+  por_estado: { estado: string; total: number }[];
+  totales: { total: number; resueltos: number; abiertos: number; adhesiones: number };
+  tiempos: { promedio_dias: number | null; mediana_dias: number | null };
+  reiterados: { total: number; con_adhesiones: number; tope_categoria: string | null };
+  por_localidad: { localidad: string; total: number }[];
+}
+
+export default function AdminPage() {
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [localidades, setLocalidades] = useState<Localidad[]>([]);
+  const [reclamos, setReclamos] = useState<Reclamo[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [q, setQ] = useState("");
+  const [estado, setEstado] = useState("");
+  const [categoria, setCategoria] = useState("");
+  const [localidad, setLocalidad] = useState("");
+  const [soloReiterados, setSoloReiterados] = useState(false);
+  const [mostrarMapa, setMostrarMapa] = useState(false);
+  const [cargando, setCargando] = useState(true);
+  const [guardandoId, setGuardandoId] = useState<string | null>(null);
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
+
+  const [detalle, setDetalle] = useState<(Reclamo & { historial?: HistorialEstado[] }) | null>(null);
+  const [novedades, setNovedades] = useState<Novedad[]>([]);
+  const [nuevaNovedad, setNuevaNovedad] = useState("");
+  const [guardandoNovedad, setGuardandoNovedad] = useState(false);
+
+  useEffect(() => {
+    let activo = true;
+    fetch("/api/v1/categorias", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (activo) setCategorias(data.categorias || []);
+      })
+      .catch(() => {});
+    fetch("/api/v1/localidades", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (activo) setLocalidades(data.localidades || []);
+      })
+      .catch(() => {});
+    return () => {
+      activo = false;
+    };
+  }, []);
+
+  const cargarStats = useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/admin/stats", { cache: "no-store" });
+      if (res.ok) setStats(await res.json());
+    } catch {
+      // Las estadísticas son complementarias; no bloquean la tabla.
+    }
+  }, []);
+
+  const cargarReclamos = useCallback(async () => {
+    setCargando(true);
+    try {
+      const params = new URLSearchParams();
+      if (q.trim()) params.set("q", q.trim());
+      if (estado) params.set("estado", estado);
+      if (categoria) params.set("categoria", categoria);
+      if (localidad) params.set("localidad", localidad);
+      if (soloReiterados) params.set("reiterados", "1");
+      const res = await fetch(`/api/v1/admin/reclamos?${params.toString()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudieron cargar los reclamos");
+      setReclamos(data.reclamos || []);
+      setEstadosLocales(
+        Object.fromEntries((data.reclamos || []).map((r: Reclamo) => [r.id, r.estado]))
+      );
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "Error cargando reclamos");
+    } finally {
+      setCargando(false);
+    }
+  }, [q, estado, categoria, localidad, soloReiterados]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(cargarStats, 0);
+    return () => window.clearTimeout(timeout);
+  }, [cargarStats]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(cargarReclamos, 300);
+    return () => window.clearTimeout(timeout);
+  }, [cargarReclamos]);
+
+  const exportParams = useMemo(() => {
+    const params = new URLSearchParams();
+    if (q.trim()) params.set("q", q.trim());
+    if (estado) params.set("estado", estado);
+    if (categoria) params.set("categoria", categoria);
+    if (localidad) params.set("localidad", localidad);
+    if (soloReiterados) params.set("reiterados", "1");
+    return params.toString();
+  }, [q, estado, categoria, localidad, soloReiterados]);
+
+  const actualizarEstado = async (reclamo: Reclamo, estadoForzado?: string, notaForzada?: string | null) => {
+    const nuevoEstado = estadoForzado || estadosLocales[reclamo.id] || reclamo.estado;
+    if (nuevoEstado === reclamo.estado && !estadoForzado) return;
+
+    let nota = notaForzada ?? null;
+    if (notaForzada === undefined) {
+      nota = window.prompt("Nota para el historial (obligatoria si es 'No corresponde')", "");
+      if (nota === null) return;
+    }
+    if (nuevoEstado === "no_corresponde" && !nota?.trim()) {
+      setMensaje("Para 'No corresponde' tenés que escribir una explicación para el vecino");
+      return;
+    }
+
+    setGuardandoId(reclamo.id);
+    try {
+      const res = await fetch(`/api/v1/admin/reclamos/${reclamo.id}/estado`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: nuevoEstado, nota }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo actualizar");
+      setReclamos((prev) => prev.map((r) => (r.id === reclamo.id ? { ...r, estado: data.reclamo.estado, respuesta_publica: data.reclamo.respuesta_publica } : r)));
+      setEstadosLocales((prev) => ({ ...prev, [reclamo.id]: data.reclamo.estado }));
+      if (detalle?.id === reclamo.id) setDetalle((prev) => prev ? { ...prev, estado: data.reclamo.estado, respuesta_publica: data.reclamo.respuesta_publica } : prev);
+      setMensaje(`${reclamo.codigo} actualizado a ${estadoLabel(data.reclamo.estado)}`);
+      cargarStats();
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo actualizar");
+    } finally {
+      setGuardandoId(null);
+    }
+  };
+
+  const abrirDetalle = async (id: string) => {
+    try {
+      const [resDetalle, resNovedades] = await Promise.all([
+        fetch(`/api/v1/reclamos/${id}`, { cache: "no-store" }),
+        fetch(`/api/v1/admin/reclamos/${id}/novedades`, { cache: "no-store" }),
+      ]);
+      const dataDetalle = await resDetalle.json();
+      const dataNovedades = await resNovedades.json();
+      if (!resDetalle.ok) throw new Error(dataDetalle.error || "No se pudo abrir el reclamo");
+      setDetalle(dataDetalle.reclamo);
+      setEstadosLocales((prev) => ({ ...prev, [id]: dataDetalle.reclamo.estado }));
+      setNovedades(dataNovedades.novedades || []);
+      setNuevaNovedad("");
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo abrir el reclamo");
+    }
+  };
+
+  const agregarNovedad = async () => {
+    if (!detalle || !nuevaNovedad.trim()) return;
+    setGuardandoNovedad(true);
+    try {
+      const res = await fetch(`/api/v1/admin/reclamos/${detalle.id}/novedades`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texto: nuevaNovedad.trim(), autor: "admin" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo guardar la novedad");
+      setNovedades((prev) => [data.novedad, ...prev]);
+      setNuevaNovedad("");
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo guardar la novedad");
+    } finally {
+      setGuardandoNovedad(false);
+    }
+  };
+
+  const cards = stats ? [
+    { label: "Total reclamos", value: stats.totales.total, sub: `${stats.totales.abiertos} abiertos` },
+    { label: "Resueltos", value: stats.totales.resueltos, sub: `${stats.totales.total ? Math.round((stats.totales.resueltos / stats.totales.total) * 100) : 0}% del total` },
+    { label: "Adhesiones", value: stats.totales.adhesiones, sub: `${stats.reiterados.con_adhesiones} reclamos con apoyo` },
+    { label: "Tiempo prom. resolución", value: stats.tiempos.promedio_dias == null ? "—" : `${Number(stats.tiempos.promedio_dias).toFixed(1)} días`, sub: stats.tiempos.mediana_dias == null ? "sin datos" : `mediana ${Number(stats.tiempos.mediana_dias).toFixed(1)} días` },
+  ] : [];
+
+  return (
+    <main className="min-h-screen bg-slate-100 p-4 text-slate-900 sm:p-6">
+      <div className="mx-auto max-w-7xl">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold">Panel operativo · Rosales Te Escucha</h1>
+            <p className="text-sm text-slate-500">Gestión de estados, novedades, estadísticas y exportación</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/">Ver mapa</Link>
+            <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/seguimiento">Seguimiento</Link>
+            <button
+              className={`rounded-lg px-3 py-2 text-sm font-semibold ${mostrarMapa ? "bg-teal-700 text-white" : "border bg-white"}`}
+              onClick={() => setMostrarMapa((v) => !v)}
+            >
+              {mostrarMapa ? "Ocultar mapa" : "Ver mapa"}
+            </button>
+            <a className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=csv${exportParams ? `&${exportParams}` : ""}`}>
+              Exportar CSV
+            </a>
+            <a className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=geojson${exportParams ? `&${exportParams}` : ""}`}>
+              Exportar GeoJSON
+            </a>
+          </div>
+        </div>
+
+        {cards.length > 0 && (
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {cards.map((c) => (
+              <div key={c.label} className="rounded-2xl border bg-white p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">{c.label}</div>
+                <div className="mt-1 text-2xl font-bold text-slate-900">{c.value}</div>
+                <div className="text-xs text-slate-500">{c.sub}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {mostrarMapa && (
+          <div className="mb-4">
+            <MapaSinSSR reclamos={reclamos} />
+            <p className="mt-1 text-xs text-slate-500">Colores por estado: {ESTADOS_RECLAMO.map((e) => estadoLabel(e)).join(" · ")}</p>
+          </div>
+        )}
+
+        <div className="mb-4 grid gap-3 rounded-2xl border bg-white p-4 lg:grid-cols-[1fr_170px_200px_170px_auto]">
+          <input
+            className="rounded-lg border px-3 py-2"
+            placeholder="Buscar código, título, descripción, dirección, barrio o subtipo"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <select className="rounded-lg border px-3 py-2" value={estado} onChange={(e) => setEstado(e.target.value)}>
+            <option value="">Todos los estados</option>
+            {ESTADOS_RECLAMO.map((e) => (
+              <option key={e} value={e}>{estadoLabel(e)}</option>
+            ))}
+          </select>
+          <select className="rounded-lg border px-3 py-2" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            <option value="">Todas las categorías</option>
+            {categorias.map((c) => (
+              <option key={c.id} value={c.id}>{c.nombre}</option>
+            ))}
+          </select>
+          <select className="rounded-lg border px-3 py-2" value={localidad} onChange={(e) => setLocalidad(e.target.value)}>
+            <option value="">Todas las localidades</option>
+            {localidades.map((l) => (
+              <option key={l.id} value={l.id}>{l.nombre}</option>
+            ))}
+          </select>
+          <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+            <input type="checkbox" checked={soloReiterados} onChange={(e) => setSoloReiterados(e.target.checked)} />
+            Solo reiterados
+          </label>
+        </div>
+
+        {mensaje && <div className="mb-4 rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{mensaje}</div>}
+
+        <div className="overflow-hidden rounded-2xl border bg-white">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Reclamo</th>
+                  <th className="px-4 py-3">Categoría</th>
+                  <th className="px-4 py-3">Prioridad</th>
+                  <th className="px-4 py-3">Adhesiones</th>
+                  <th className="px-4 py-3">Estado</th>
+                  <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {reclamos.map((r) => {
+                  const estadoActual = estadosLocales[r.id] || r.estado;
+                  const fotosCount = (r as Reclamo & { fotos_count?: number }).fotos_count ?? 0;
+                  return (
+                    <tr key={r.id} className="align-top">
+                      <td className="px-4 py-3">
+                        <div className="font-semibold">{r.codigo}</div>
+                        <div className="max-w-xs font-medium">{r.titulo}</div>
+                        {r.subtipo && <div className="max-w-xs text-xs text-slate-500">{r.subtipo}</div>}
+                        <div className="max-w-xs truncate text-xs text-slate-500">
+                          {[r.localidad?.nombre, r.barrio, r.direccion].filter(Boolean).join(" · ") || `${r.lat}, ${r.lon}`}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="rounded-full px-2 py-1 text-xs font-semibold" style={{ backgroundColor: `${r.categoria?.color}22`, color: r.categoria?.color }}>
+                          {r.categoria?.nombre}
+                        </span>
+                        {fotosCount > 0 && <div className="mt-1 text-xs text-slate-400">{fotosCount} foto{fotosCount > 1 ? "s" : ""}</div>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-full px-2 py-1 text-xs font-semibold ${prioridadClase(r.prioridad)}`}>
+                          {prioridadLabel(r.prioridad)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-semibold">
+                        {r.adhesiones_count}
+                        {r.adhesiones_count > 0 && <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">reiterado</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-full px-2 py-1 text-xs font-semibold ${estadoClase(estadoActual)}`}>
+                          {estadoLabel(estadoActual)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-500">{formatDate(r.created_at)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex min-w-44 flex-col gap-2">
+                          <select
+                            className="rounded-lg border px-2 py-1"
+                            value={estadoActual}
+                            onChange={(e) => setEstadosLocales((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                          >
+                            {ESTADOS_RECLAMO.map((e) => (
+                              <option key={e} value={e}>{estadoLabel(e)}</option>
+                            ))}
+                          </select>
+                          <div className="flex gap-2">
+                            <button
+                              className="flex-1 rounded-lg bg-teal-700 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                              disabled={guardandoId === r.id || estadoActual === r.estado}
+                              onClick={() => actualizarEstado(r)}
+                            >
+                              {guardandoId === r.id ? "Guardando…" : "Guardar"}
+                            </button>
+                            <button
+                              className="rounded-lg border px-3 py-1 text-xs font-semibold"
+                              onClick={() => abrirDetalle(r.id)}
+                            >
+                              Ver
+                            </button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!cargando && reclamos.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-slate-500">
+                      No hay reclamos para los filtros seleccionados.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {cargando && <div className="p-4 text-center text-sm text-slate-500">Cargando…</div>}
+        </div>
+      </div>
+
+      {detalle && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40" onClick={() => setDetalle(null)}>
+          <aside
+            className="h-full w-full max-w-lg overflow-y-auto bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">{detalle.codigo}</div>
+                <h2 className="text-xl font-bold">{detalle.titulo}</h2>
+              </div>
+              <button className="rounded-lg border px-2 py-1 text-sm" onClick={() => setDetalle(null)}>Cerrar</button>
+            </div>
+
+            <div className="mb-3 flex flex-wrap gap-2">
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold" style={{ color: detalle.categoria?.color }}>{detalle.categoria?.nombre}</span>
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${estadoClase(detalle.estado)}`}>{estadoLabel(detalle.estado)}</span>
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${prioridadClase(detalle.prioridad)}`}>Prioridad {prioridadLabel(detalle.prioridad)}</span>
+            </div>
+
+            {detalle.subtipo && <p className="mb-2 text-xs font-semibold text-slate-500">{detalle.subtipo}</p>}
+            <p className="mb-3 text-sm text-slate-600">{detalle.descripcion || "Sin descripción"}</p>
+
+            <dl className="mb-3 grid grid-cols-2 gap-2 text-sm">
+              <div><dt className="text-slate-400">Localidad</dt><dd className="font-semibold">{detalle.localidad?.nombre || "—"}</dd></div>
+              <div><dt className="text-slate-400">Barrio</dt><dd className="font-semibold">{detalle.barrio || "—"}</dd></div>
+              <div><dt className="text-slate-400">Adhesiones</dt><dd className="font-semibold">{detalle.adhesiones_count}</dd></div>
+              <div><dt className="text-slate-400">Ubicación</dt><dd className="font-semibold">{detalle.lat.toFixed(5)}, {detalle.lon.toFixed(5)}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-400">Dirección</dt><dd>{detalle.direccion || "No informada"}</dd></div>
+            </dl>
+
+            {detalle.respuesta_publica && (
+              <div className="mb-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm">
+                <p className="font-semibold text-teal-900">Respuesta pública</p>
+                <p className="mt-1 text-teal-900/80">{detalle.respuesta_publica}</p>
+              </div>
+            )}
+
+            {(detalle.fotos?.length || detalle.foto_url) ? (
+              <div className="mb-4 grid grid-cols-2 gap-2">
+                {(detalle.fotos?.length ? detalle.fotos.map((f) => f.url) : [detalle.foto_url as string]).map((url, i) => (
+                  <a key={`${url}-${i}`} href={url} target="_blank" rel="noreferrer">
+                    <img src={url} alt={`Foto ${i + 1}`} className="h-32 w-full rounded-xl border object-cover" />
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="mb-4 text-sm text-slate-400">Sin fotografías.</p>
+            )}
+
+            <div className="mb-4">
+              <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Cambiar estado</p>
+              <div className="flex gap-2">
+                <select
+                  className="flex-1 rounded-lg border px-2 py-2"
+                  value={estadosLocales[detalle.id] || detalle.estado}
+                  onChange={(e) => setEstadosLocales((prev) => ({ ...prev, [detalle.id]: e.target.value }))}
+                >
+                  {ESTADOS_RECLAMO.map((e) => (
+                    <option key={e} value={e}>{estadoLabel(e)}</option>
+                  ))}
+                </select>
+                <button
+                  className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  disabled={guardandoId === detalle.id || (estadosLocales[detalle.id] || detalle.estado) === detalle.estado}
+                  onClick={() => actualizarEstado(detalle)}
+                >
+                  Guardar
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">Si elegís «No corresponde», el motivo queda visible para el vecino.</p>
+            </div>
+
+            <h3 className="mb-2 text-sm font-bold text-slate-800">Historial de estados</h3>
+            <div className="mb-5 space-y-2">
+              {(detalle.historial || []).map((h) => (
+                <div key={h.id} className="rounded-lg bg-slate-50 p-3 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{estadoLabel(h.estado)}</span>
+                    <span className="text-xs text-slate-400">{formatDate(h.created_at)}</span>
+                  </div>
+                  {h.nota && <p className="mt-1 text-slate-500">{h.nota}</p>}
+                </div>
+              ))}
+              {!(detalle.historial || []).length && <p className="text-sm text-slate-400">Sin historial</p>}
+            </div>
+
+            <h3 className="mb-2 text-sm font-bold text-slate-800">Novedades internas</h3>
+            <div className="mb-2 flex gap-2">
+              <input
+                className="flex-1 rounded-lg border px-3 py-2 text-sm"
+                placeholder="Registrar respuesta o novedad…"
+                value={nuevaNovedad}
+                onChange={(e) => setNuevaNovedad(e.target.value)}
+                maxLength={1000}
+              />
+              <button
+                className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                disabled={guardandoNovedad || !nuevaNovedad.trim()}
+                onClick={agregarNovedad}
+              >
+                {guardandoNovedad ? "…" : "Agregar"}
+              </button>
+            </div>
+            <div className="space-y-2">
+              {novedades.map((n) => (
+                <div key={n.id} className="rounded-lg border bg-slate-50 p-3 text-sm">
+                  <p className="text-slate-700">{n.texto}</p>
+                  <p className="mt-1 text-xs text-slate-400">{n.autor} · {formatDate(n.created_at)}</p>
+                </div>
+              ))}
+              {!novedades.length && <p className="text-sm text-slate-400">Sin novedades registradas.</p>}
+            </div>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}

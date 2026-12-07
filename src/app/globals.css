@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+.reclamo-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 3px solid white;
+  box-shadow: 0 4px 10px rgb(15 23 42 / 0.28);
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  z-index: 1000;
+}
+
+.pending-marker {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #0f766e;
+  border: 4px solid white;
+  box-shadow: 0 0 0 2px #0f766e, 0 6px 14px rgb(15 23 42 / 0.35);
+}
+
+.cluster-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: #0f766e;
+  border: 3px solid white;
+  color: white;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgb(15 23 42 / 0.3);
+}
+
+.leaflet-container {
+  font-family: inherit;
+  min-height: 300px;
+  background: #e2e8f0;
+}
+
+/* Mobile optimizations */
+@media (max-width: 640px) {
+  .leaflet-container {
+    min-height: 100%;
+  }
+  
+  /* Ensure touch events work properly */
+  .leaflet-touch .leaflet-bar a {
+    width: 30px;
+    height: 30px;
+    line-height: 30px;
+  }
+}

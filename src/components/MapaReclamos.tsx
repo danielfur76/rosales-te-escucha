@@ -1,0 +1,853 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import * as L from "leaflet";
+import { MarkerClusterGroup } from "leaflet.markercluster";
+import "leaflet/dist/leaflet.css";
+import "leaflet.markercluster/dist/MarkerCluster.Default.css";
+import type { Categoria, HistorialEstado, Localidad, Reclamo, ResultadoGeocodificacion } from "@/types";
+import { DISCLAIMER_ESTACIONAMIENTO, ESTADOS_RECLAMO, SUBTIPOS_ESTACIONAMIENTO } from "@/lib/catalogos";
+import {
+  compressImage,
+  estadoClase,
+  estadoLabel,
+  formatDate,
+  getSessionId,
+  prioridadClase,
+  prioridadLabel,
+} from "@/lib/client";
+
+type ModoMapa = "view" | "create";
+
+const ESTADOS = [
+  { value: "", label: "Todos los estados" },
+  ...ESTADOS_RECLAMO.map((e) => ({ value: e, label: estadoLabel(e) })),
+] as const;
+
+function reclamoIcon(reclamo: Reclamo) {
+  const color = reclamo.categoria?.color || "#2563eb";
+  const texto = reclamo.adhesiones_count > 0 ? String(reclamo.adhesiones_count) : "";
+  return L.divIcon({
+    className: "",
+    html: `<div class="reclamo-marker" style="background:${color}">${texto}</div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+  });
+}
+
+function pendingIcon() {
+  return L.divIcon({
+    className: "",
+    html: '<div class="pending-marker"></div>',
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
+export default function MapaReclamos() {
+  const mapRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<L.Map | null>(null);
+  const clusterRef = useRef<MarkerClusterGroup | null>(null);
+  const pendingMarkerRef = useRef<L.Marker | null>(null);
+  const loadRef = useRef<(() => Promise<void>) | null>(null);
+  const modeRef = useRef<ModoMapa>("view");
+
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [localidades, setLocalidades] = useState<Localidad[]>([]);
+  const [reclamos, setReclamos] = useState<Reclamo[]>([]);
+  const [categoriaFiltro, setCategoriaFiltro] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState("");
+  const [localidadFiltro, setLocalidadFiltro] = useState("");
+  const [selected, setSelected] = useState<(Reclamo & { historial?: HistorialEstado[] }) | null>(null);
+  const [modo, setModo] = useState<ModoMapa>("view");
+  const [pending, setPending] = useState<{ lat: number; lon: number } | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [mensaje, setMensaje] = useState<string | null>(null);
+
+  const [titulo, setTitulo] = useState("");
+  const [descripcion, setDescripcion] = useState("");
+  const [categoriaId, setCategoriaId] = useState("");
+  const [subtipo, setSubtipo] = useState("");
+  const [localidadId, setLocalidadId] = useState("");
+  const [barrio, setBarrio] = useState("");
+  const [direccion, setDireccion] = useState("");
+  const [fotos, setFotos] = useState<{ dataUrl: string; nombre: string }[]>([]);
+  const [busqueda, setBusqueda] = useState("");
+  const [resultadosGeo, setResultadosGeo] = useState<ResultadoGeocodificacion[]>([]);
+  const [duplicados, setDuplicados] = useState<Reclamo[]>([]);
+  const [enviando, setEnviando] = useState(false);
+  const [adheriendo, setAdheriendo] = useState(false);
+
+  const cargarReclamos = useCallback(async () => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const bounds = map.getBounds();
+    const bbox = `${bounds.getWest()},${bounds.getSouth()},${bounds.getEast()},${bounds.getNorth()}`;
+    const params = new URLSearchParams({ bbox });
+    if (categoriaFiltro) params.set("categoria", categoriaFiltro);
+    if (estadoFiltro) params.set("estado", estadoFiltro);
+    if (localidadFiltro) params.set("localidad", localidadFiltro);
+
+    setCargando(true);
+    try {
+      const res = await fetch(`/api/v1/reclamos?${params.toString()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok) setReclamos(data.reclamos || []);
+    } finally {
+      setCargando(false);
+    }
+  }, [categoriaFiltro, estadoFiltro, localidadFiltro]);
+
+  const abrirDetalle = useCallback(async (id: string) => {
+    setModo("view");
+    const res = await fetch(`/api/v1/reclamos/${id}`, { cache: "no-store" });
+    const data = await res.json();
+    if (res.ok) setSelected(data.reclamo);
+  }, []);
+
+  useEffect(() => {
+    modeRef.current = modo;
+  }, [modo]);
+
+  useEffect(() => {
+    loadRef.current = cargarReclamos;
+  }, [cargarReclamos]);
+
+  useEffect(() => {
+    let activo = true;
+    fetch("/api/v1/categorias", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (activo) setCategorias(data.categorias || []);
+      })
+      .catch(() => {});
+    fetch("/api/v1/localidades", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (activo) setLocalidades(data.localidades || []);
+      })
+      .catch(() => {});
+    return () => {
+      activo = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mapRef.current || mapInstanceRef.current) return;
+
+    // Ensure container has dimensions before initializing Leaflet (fixes mobile black screen)
+    const initMap = () => {
+      if (!mapRef.current || mapInstanceRef.current) return;
+      
+      const rect = mapRef.current.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        // Container not ready, retry on next frame
+        requestAnimationFrame(initMap);
+        return;
+      }
+
+      const lat = Number(process.env.NEXT_PUBLIC_DEFAULT_LAT || "-38.8805");
+      const lon = Number(process.env.NEXT_PUBLIC_DEFAULT_LON || "-62.07503");
+      const zoom = Number(process.env.NEXT_PUBLIC_DEFAULT_ZOOM || "13");
+
+      const map = L.map(mapRef.current, {
+        zoomControl: true,
+        attributionControl: true,
+        preferCanvas: true, // Better performance on mobile
+      }).setView([lat, lon], zoom);
+
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap contributors",
+      }).addTo(map);
+
+      const cluster = new MarkerClusterGroup({
+        iconCreateFunction: (clusterMarker) =>
+          L.divIcon({
+            className: "",
+            html: `<div class="cluster-marker">${clusterMarker.getChildCount()}</div>`,
+            iconSize: [38, 38],
+            iconAnchor: [19, 19],
+          }),
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: false,
+        zoomToBoundsOnClick: true,
+      });
+      map.addLayer(cluster as unknown as L.Layer);
+      clusterRef.current = cluster;
+      mapInstanceRef.current = map;
+
+      map.on("moveend", () => loadRef.current?.());
+      map.on("zoomend", () => loadRef.current?.());
+      map.on("click", (event) => {
+        if (modeRef.current === "create") {
+          setPending({ lat: event.latlng.lat, lon: event.latlng.lng });
+          setDireccion("");
+        }
+      });
+
+      loadRef.current?.();
+
+      return () => {
+        map.remove();
+        mapInstanceRef.current = null;
+        clusterRef.current = null;
+        pendingMarkerRef.current = null;
+      };
+    };
+
+    initMap();
+  }, []);
+
+  useEffect(() => {
+    loadRef.current?.();
+  }, [categoriaFiltro, estadoFiltro, localidadFiltro]);
+
+  useEffect(() => {
+    const cluster = clusterRef.current;
+    if (!cluster) return;
+    cluster.clearLayers();
+
+    reclamos.forEach((reclamo) => {
+      const marker = L.marker([reclamo.lat, reclamo.lon], { icon: reclamoIcon(reclamo) });
+      marker.on("click", () => abrirDetalle(reclamo.id));
+      cluster.addLayer(marker);
+    });
+  }, [reclamos, abrirDetalle]);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || modo !== "create") {
+      pendingMarkerRef.current?.remove();
+      pendingMarkerRef.current = null;
+      return;
+    }
+    if (!pending) return;
+
+    pendingMarkerRef.current?.remove();
+    const marker = L.marker([pending.lat, pending.lon], {
+      draggable: true,
+      icon: pendingIcon(),
+    }).addTo(map);
+    marker.on("dragend", () => {
+      const position = marker.getLatLng();
+      setPending({ lat: position.lat, lon: position.lng });
+      setDireccion("");
+    });
+    pendingMarkerRef.current = marker;
+
+    return () => {
+      marker.remove();
+      pendingMarkerRef.current = null;
+    };
+  }, [modo, pending]);
+
+  useEffect(() => {
+    if (!busqueda.trim() || busqueda.trim().length < 3 || modo !== "create") {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(busqueda.trim())}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const data = await res.json();
+        if (res.ok) setResultadosGeo(data.resultados || []);
+      } catch {
+        // La búsqueda es best-effort; el usuario puede elegir punto en el mapa.
+      }
+    }, 600);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [busqueda, modo]);
+
+  const centrarEnUbicacion = () => {
+    if (!navigator.geolocation) {
+      setMensaje("Tu navegador no soporta geolocalización");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const point = { lat: position.coords.latitude, lon: position.coords.longitude };
+        setPending(point);
+        setDireccion("");
+        mapInstanceRef.current?.flyTo([point.lat, point.lon], 17);
+      },
+      () => setMensaje("No se pudo obtener la ubicación GPS")
+    );
+  };
+
+  const seleccionarResultado = (resultado: ResultadoGeocodificacion) => {
+    const point = { lat: resultado.lat, lon: resultado.lon };
+    setPending(point);
+    setDireccion(resultado.display_name);
+    setBusqueda(resultado.display_name);
+    setResultadosGeo([]);
+    mapInstanceRef.current?.flyTo([point.lat, point.lon], 17);
+  };
+
+  const actualizarBusqueda = (value: string) => {
+    setBusqueda(value);
+    if (value.trim().length < 3) setResultadosGeo([]);
+  };
+
+  const categoriaSeleccionada = categorias.find((c) => String(c.id) === categoriaId) || null;
+  const requiereSubtipo = Boolean(categoriaSeleccionada?.subtipo_requerido);
+  const esEstacionamiento = categoriaSeleccionada?.nombre === "Estacionamiento indebido";
+
+  const agregarFotos = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const disponibles = 4 - fotos.length;
+    if (disponibles <= 0) {
+      setMensaje("Máximo 4 fotos por reclamo");
+      return;
+    }
+    const seleccionados = Array.from(files).slice(0, disponibles);
+    for (const file of seleccionados) {
+      try {
+        const dataUrl = await compressImage(file);
+        if (dataUrl) setFotos((prev) => [...prev, { dataUrl, nombre: file.name }]);
+      } catch {
+        setMensaje("No se pudo comprimir una imagen");
+      }
+    }
+  };
+
+  const quitarFoto = (index: number) => {
+    setFotos((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const verificarDuplicados = async () => {
+    if (!pending || !categoriaId) return [];
+    const res = await fetch("/api/v1/reclamos/verificar-cercanos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lat: pending.lat,
+        lon: pending.lon,
+        categoria_id: Number(categoriaId),
+        subtipo: subtipo || null,
+        radio: 40,
+      }),
+    });
+    const data = await res.json();
+    return res.ok ? data.reclamos || [] : [];
+  };
+
+  const crearReclamo = async (permitirDuplicado: boolean) => {
+    if (!pending || !categoriaId || titulo.trim().length < 5) return;
+    if (requiereSubtipo && !subtipo) return;
+    setEnviando(true);
+    try {
+      const urlsFotos: string[] = [];
+      for (const foto of fotos) {
+        const upload = await fetch("/api/v1/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: foto.dataUrl }),
+        });
+        const uploadData = await upload.json();
+        if (!upload.ok) throw new Error(uploadData.error || "No se pudo subir una foto");
+        urlsFotos.push(uploadData.url);
+      }
+
+      const res = await fetch("/api/v1/reclamos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          categoria_id: Number(categoriaId),
+          titulo,
+          descripcion,
+          lat: pending.lat,
+          lon: pending.lon,
+          direccion: direccion || null,
+          foto_url: urlsFotos[0] || null,
+          fotos: urlsFotos,
+          localidad_id: localidadId ? Number(localidadId) : null,
+          barrio: barrio || null,
+          subtipo: subtipo || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo crear el reclamo");
+
+      setTitulo("");
+      setDescripcion("");
+      setCategoriaId("");
+      setSubtipo("");
+      setLocalidadId("");
+      setBarrio("");
+      setDireccion("");
+      setFotos([]);
+      setBusqueda("");
+      setPending(null);
+      setDuplicados([]);
+      setModo("view");
+      setMensaje(`Reclamo ${data.reclamo?.codigo || ""} creado`);
+      await cargarReclamos();
+      if (data.reclamo?.id) await abrirDetalle(data.reclamo.id);
+      if (permitirDuplicado) setMensaje("Reclamo creado aunque existían casos cercanos");
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo crear el reclamo");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const submitReclamo = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)) {
+      setMensaje("Completá categoría, subtipo si corresponde, título y elegí una ubicación en el mapa");
+      return;
+    }
+
+    setEnviando(true);
+    try {
+      const cercanos = await verificarDuplicados();
+      if (cercanos.length && !duplicados.length) {
+        setDuplicados(cercanos);
+        setEnviando(false);
+        return;
+      }
+      await crearReclamo(cercanos.length > 0);
+    } catch {
+      setMensaje("No se pudo verificar duplicados");
+      setEnviando(false);
+    }
+  };
+
+  const adherirseA = async (reclamo: Reclamo) => {
+    setAdheriendo(true);
+    try {
+      const res = await fetch(`/api/v1/reclamos/${reclamo.id}/adhesion`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: getSessionId() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo adherir");
+      setMensaje(data.ya_adhirio ? "Ya habías confirmado este reclamo" : "Adhesión registrada");
+      setDuplicados([]);
+      if (selected?.id === reclamo.id) setSelected(data.reclamo);
+      await cargarReclamos();
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo adherir");
+    } finally {
+      setAdheriendo(false);
+    }
+  };
+
+  const adherirseSeleccionado = async () => {
+    if (!selected) return;
+    setAdheriendo(true);
+    try {
+      const res = await fetch(`/api/v1/reclamos/${selected.id}/adhesion`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: getSessionId() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo adherir");
+      setSelected(data.reclamo);
+      setMensaje(data.ya_adhirio ? "Ya habías confirmado este reclamo" : "Confirmaste que sigue igual");
+      await cargarReclamos();
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo adherir");
+    } finally {
+      setAdheriendo(false);
+    }
+  };
+
+
+  return (
+    <div className="flex h-[100dvh] w-full flex-col bg-slate-100">
+      <header className="z-20 flex flex-wrap items-center gap-3 border-b bg-white px-4 py-3 shadow-sm">
+        <div className="min-w-0">
+          <h1 className="truncate text-lg font-bold text-slate-900">Rosales Te Escucha</h1>
+          <p className="truncate text-xs text-slate-500">Participación ciudadana · Coronel Rosales</p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <select
+            className="rounded-lg border px-3 py-2 text-sm"
+            value={localidadFiltro}
+            onChange={(e) => setLocalidadFiltro(e.target.value)}
+          >
+            <option value="">Todas las localidades</option>
+            {localidades.map((l) => (
+              <option key={l.id} value={l.id}>{l.nombre}</option>
+            ))}
+          </select>
+          <select
+            className="rounded-lg border px-3 py-2 text-sm"
+            value={categoriaFiltro}
+            onChange={(e) => setCategoriaFiltro(e.target.value)}
+          >
+            <option value="">Todas las categorías</option>
+            {categorias.map((c) => (
+              <option key={c.id} value={c.id}>{c.nombre}</option>
+            ))}
+          </select>
+          <select
+            className="rounded-lg border px-3 py-2 text-sm"
+            value={estadoFiltro}
+            onChange={(e) => setEstadoFiltro(e.target.value)}
+          >
+            {ESTADOS.map((e) => (
+              <option key={e.value} value={e.value}>{e.label}</option>
+            ))}
+          </select>
+          <button
+            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+            onClick={() => {
+              setModo("create");
+              setSelected(null);
+            }}
+          >
+            Nuevo reclamo
+          </button>
+          <a className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100" href="/seguimiento">
+            Mi reclamo
+          </a>
+          <a className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100" href="/admin">
+            Admin
+          </a>
+        </div>
+      </header>
+
+      <div className="relative flex-1 overflow-hidden">
+        <div ref={mapRef} className="absolute inset-0 z-0" />
+
+        <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2">
+          <div className="pointer-events-auto rounded-lg bg-white/95 px-3 py-2 text-sm shadow">
+            {cargando ? "Cargando reclamos…" : `${reclamos.length} reclamos visibles`}
+          </div>
+        </div>
+
+        {modo === "create" && (
+          <form
+            onSubmit={submitReclamo}
+            className="absolute z-20 max-h-[78dvh] w-full overflow-y-auto rounded-2xl border bg-white p-4 shadow-xl left-3 right-3 bottom-3 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[430px]"
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Nuevo reclamo</h2>
+                <p className="text-xs text-slate-500">Tocá el mapa, arrastrá el pin o buscá una dirección.</p>
+              </div>
+              <button type="button" className="rounded-lg border px-2 py-1 text-sm" onClick={() => setModo("view")}>
+                Cerrar
+              </button>
+            </div>
+
+            <label className="mb-3 block text-sm font-medium text-slate-700">
+              Buscar calle o lugar
+              <input
+                className="mt-1 w-full rounded-lg border px-3 py-2"
+                value={busqueda}
+                onChange={(e) => actualizarBusqueda(e.target.value)}
+                placeholder="Ej: Av. San Martín y Roque Sáenz Peña"
+              />
+            </label>
+            {resultadosGeo.length > 0 && (
+              <div className="mb-3 max-h-36 overflow-y-auto rounded-lg border bg-white">
+                {resultadosGeo.map((r, i) => (
+                  <button
+                    key={`${r.lat}-${r.lon}-${i}`}
+                    type="button"
+                    className="block w-full border-b px-3 py-2 text-left text-sm text-slate-900 last:border-b-0 hover:bg-slate-50"
+                    onClick={() => seleccionarResultado(r)}
+                  >
+                    {r.display_name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="mb-3 flex gap-2">
+              <button type="button" className="flex-1 rounded-lg border px-3 py-2 text-sm" onClick={centrarEnUbicacion}>
+                Usar mi GPS
+              </button>
+              <div className="flex-1 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm text-slate-600">
+                {pending ? `${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}` : "Sin ubicación"}
+              </div>
+            </div>
+
+            <div className="mb-3">
+              <p className="mb-1 text-sm font-medium text-slate-700">Categoría del problema</p>
+              <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto rounded-lg border p-2">
+                {categorias.map((c) => {
+                  const activo = categoriaId === String(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setCategoriaId(activo ? "" : String(c.id));
+                        setSubtipo("");
+                      }}
+                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-xs font-medium ${
+                        activo ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                      <span className="truncate">{c.nombre}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {requiereSubtipo && (
+              <label className="mb-3 block text-sm font-medium text-slate-700">
+                Tipo de infracción
+                <select
+                  className="mt-1 w-full rounded-lg border px-3 py-2"
+                  value={subtipo}
+                  onChange={(e) => setSubtipo(e.target.value)}
+                  required
+                >
+                  <option value="">Seleccionar…</option>
+                  {SUBTIPOS_ESTACIONAMIENTO.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {esEstacionamiento && (
+              <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+                {DISCLAIMER_ESTACIONAMIENTO}
+              </p>
+            )}
+
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <label className="block text-sm font-medium text-slate-700">
+                Localidad
+                <select
+                  className="mt-1 w-full rounded-lg border px-3 py-2"
+                  value={localidadId}
+                  onChange={(e) => setLocalidadId(e.target.value)}
+                >
+                  <option value="">Seleccionar…</option>
+                  {localidades.map((l) => (
+                    <option key={l.id} value={l.id}>{l.nombre}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Barrio (opcional)
+                <input
+                  className="mt-1 w-full rounded-lg border px-3 py-2"
+                  value={barrio}
+                  onChange={(e) => setBarrio(e.target.value)}
+                  maxLength={120}
+                  placeholder="Ej: Centro"
+                />
+              </label>
+            </div>
+
+            <label className="mb-3 block text-sm font-medium text-slate-700">
+              Título
+              <input
+                className="mt-1 w-full rounded-lg border px-3 py-2"
+                value={titulo}
+                onChange={(e) => setTitulo(e.target.value)}
+                minLength={5}
+                maxLength={140}
+                required
+                placeholder="Ej: Farola apagada"
+              />
+            </label>
+
+            <label className="mb-3 block text-sm font-medium text-slate-700">
+              Descripción
+              <textarea
+                className="mt-1 min-h-24 w-full rounded-lg border px-3 py-2"
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+                maxLength={2000}
+                placeholder="Contá qué pasa y desde cuándo"
+              />
+            </label>
+
+            <label className="mb-3 block text-sm font-medium text-slate-700">
+              Dirección / referencia (opcional)
+              <input
+                className="mt-1 w-full rounded-lg border px-3 py-2"
+                value={direccion}
+                onChange={(e) => setDireccion(e.target.value)}
+                maxLength={300}
+              />
+            </label>
+
+            <label className="mb-3 block text-sm font-medium text-slate-700">
+              Fotografías (opcional, hasta 4, se comprimen a WebP)
+              <input
+                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => {
+                  agregarFotos(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {fotos.length > 0 && (
+              <div className="mb-4 grid grid-cols-2 gap-2">
+                {fotos.map((foto, i) => (
+                  <div key={`${foto.nombre}-${i}`} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={foto.dataUrl} alt={`Foto ${i + 1}`} className="h-28 w-full rounded-lg border object-cover" />
+                    <button
+                      type="button"
+                      className="absolute right-1 top-1 rounded-full bg-slate-900/70 px-2 py-0.5 text-xs text-white"
+                      onClick={() => quitarFoto(i)}
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {duplicados.length > 0 && (
+              <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p className="text-sm font-semibold text-amber-900">
+                  Encontramos {duplicados.length} reclamo{duplicados.length > 1 ? "s" : ""} abierto{duplicados.length > 1 ? "s" : ""} a menos de 40 m
+                </p>
+                <div className="mt-2 space-y-2">
+                  {duplicados.slice(0, 3).map((r) => (
+                    <div key={r.id} className="rounded-lg bg-white p-2 text-sm">
+                      <div className="font-medium">{r.codigo} · {r.titulo}</div>
+                      <div className="text-xs text-slate-500">{Math.round(r.distancia_metros || 0)} m · {r.adhesiones_count} adhesiones</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    disabled={adheriendo}
+                    onClick={() => adherirseA(duplicados[0])}
+                  >
+                    Adherirme al existente
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg border px-3 py-2 text-sm font-semibold"
+                    onClick={() => crearReclamo(true)}
+                  >
+                    Crear de todos modos
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={enviando || !pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)}
+              className="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+            >
+              {enviando ? "Verificando y guardando…" : "Publicar reclamo"}
+            </button>
+          </form>
+        )}
+
+        {selected && (
+          <aside className="absolute z-30 max-h-[75dvh] overflow-y-auto rounded-2xl border bg-white p-4 shadow-xl left-3 right-3 bottom-3 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[420px]">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">{selected.codigo}</div>
+                <h2 className="text-xl font-bold text-slate-900">{selected.titulo}</h2>
+              </div>
+              <button className="rounded-lg border px-2 py-1 text-sm" onClick={() => setSelected(null)}>
+                Cerrar
+              </button>
+            </div>
+
+            <div className="mb-3 flex flex-wrap gap-2">
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold" style={{ color: selected.categoria?.color }}>
+                {selected.categoria?.nombre}
+              </span>
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${estadoClase(selected.estado)}`}>
+                {estadoLabel(selected.estado)}
+              </span>
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${prioridadClase(selected.prioridad)}`}>
+                Prioridad {prioridadLabel(selected.prioridad)}
+              </span>
+            </div>
+
+            {selected.subtipo && (
+              <p className="mb-2 text-xs font-semibold text-slate-600">{selected.subtipo}</p>
+            )}
+            <p className="mb-3 text-sm text-slate-700">{selected.descripcion || "Sin descripción"}</p>
+            <dl className="mb-3 grid grid-cols-2 gap-2 text-sm">
+              <div><dt className="text-slate-600">Adhesiones</dt><dd className="font-semibold text-slate-900">{selected.adhesiones_count}</dd></div>
+              <div><dt className="text-slate-600">Localidad</dt><dd className="font-semibold text-slate-900">{selected.localidad?.nombre || "No informada"}</dd></div>
+              <div><dt className="text-slate-600">Barrio</dt><dd className="font-semibold text-slate-900">{selected.barrio || "—"}</dd></div>
+              <div><dt className="text-slate-600">Ubicación</dt><dd className="font-semibold text-slate-900">{selected.lat.toFixed(5)}, {selected.lon.toFixed(5)}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-600">Dirección</dt><dd className="text-slate-900">{selected.direccion || "No informada"}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-600">Creado</dt><dd className="text-slate-900">{formatDate(selected.created_at)}</dd></div>
+            </dl>
+
+            {selected.estado === "no_corresponde" && selected.respuesta_publica && (
+              <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+                <p className="font-semibold text-slate-800">Respuesta del municipio</p>
+                <p className="mt-1 text-slate-700">{selected.respuesta_publica}</p>
+              </div>
+            )}
+
+            {((selected.fotos && selected.fotos.length > 0) || selected.foto_url) && (
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                {(selected.fotos?.length
+                  ? selected.fotos.map((f) => f.url)
+                  : [selected.foto_url as string]
+                ).map((url, i) => (
+                  <a key={`${url}-${i}`} href={url} target="_blank" rel="noreferrer">
+                    <img src={url} alt={`Foto ${i + 1}`} className="h-28 w-full rounded-xl border object-cover" />
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {selected.estado !== "resuelto" && selected.estado !== "no_corresponde" && (
+              <button
+                className="mb-4 w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                onClick={adherirseSeleccionado}
+                disabled={adheriendo}
+              >
+                Confirmar que sigue igual / Sumar adhesión
+              </button>
+            )}
+
+            <h3 className="mb-2 text-sm font-bold text-slate-900">Historial</h3>
+            <div className="space-y-2">
+              {(selected.historial || []).map((h) => (
+                <div key={h.id} className="rounded-lg bg-slate-50 p-3 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{estadoLabel(h.estado)}</span>
+                    <span className="text-xs text-slate-600">{formatDate(h.created_at)}</span>
+                  </div>
+                  {h.nota && <p className="mt-1 text-slate-700">{h.nota}</p>}
+                </div>
+              ))}
+              {!(selected.historial || []).length && <p className="text-sm text-slate-400">Sin historial</p>}
+            </div>
+          </aside>
+        )}
+
+        {mensaje && (
+          <div className="absolute bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
+            {mensaje}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

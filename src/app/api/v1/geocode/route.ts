@@ -1,0 +1,105 @@
+import { NextRequest, NextResponse } from "next/server";
+import { query } from "@/lib/db";
+import type { ResultadoGeocodificacion } from "@/types";
+
+export const dynamic = "force-dynamic";
+
+function displayName(properties: Record<string, unknown>) {
+  const partes = [
+    properties.name,
+    properties.street,
+    properties.district,
+    properties.city,
+    properties.state,
+    properties.country,
+  ]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim());
+  return [...new Set(partes)].join(", ") || "Ubicación encontrada";
+}
+
+async function fetchPhoton(q: string): Promise<ResultadoGeocodificacion[]> {
+  const url = new URL("https://photon.komoot.io/api/");
+  url.searchParams.set("q", q);
+  url.searchParams.set("limit", "5");
+  url.searchParams.set("lat", process.env.NEXT_PUBLIC_DEFAULT_LAT || "-38.8805");
+  url.searchParams.set("lon", process.env.NEXT_PUBLIC_DEFAULT_LON || "-62.07503");
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+      next: { revalidate: 0 },
+    });
+    if (!response.ok) throw new Error(`Photon respondió ${response.status}`);
+
+    const data = (await response.json()) as {
+      features?: Array<{
+        geometry?: { coordinates?: unknown };
+        properties?: Record<string, unknown>;
+      }>;
+    };
+    const features = Array.isArray(data?.features) ? data.features : [];
+    return features
+      .map((feature) => {
+        const coords = feature?.geometry?.coordinates;
+        if (!Array.isArray(coords) || coords.length < 2) return null;
+        const lon = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        return {
+          display_name: displayName(feature.properties || {}),
+          lat,
+          lon,
+        };
+      })
+      .filter((resultado): resultado is ResultadoGeocodificacion => resultado !== null)
+      .slice(0, 5);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const q = (new URL(request.url).searchParams.get("q") || "").trim();
+    if (q.length < 3 || q.length > 200) {
+      return NextResponse.json({ resultados: [] });
+    }
+
+    const cached = await query<ResultadoGeocodificacion & { rank: number }>(
+      `SELECT lat::float8 AS lat, lon::float8 AS lon, display_name, rank
+       FROM geocoding_cache
+       WHERE lower(trim(query)) = lower(trim($1))
+       ORDER BY rank ASC
+       LIMIT 5`,
+      [q]
+    );
+
+    if (cached.length) {
+      return NextResponse.json({ resultados: cached });
+    }
+
+    const resultados = await fetchPhoton(q);
+    if (resultados.length) {
+      const values = resultados
+        .map((_, i) => `($1, $${i * 4 + 2}, $${i * 4 + 3}, $${i * 4 + 4}, $${i * 4 + 5})`)
+        .join(", ");
+      const params: unknown[] = [q];
+      resultados.forEach((r, i) => params.push(r.lat, r.lon, r.display_name, i));
+      await query(
+        `INSERT INTO geocoding_cache (query, lat, lon, display_name, rank)
+         VALUES ${values}
+         ON CONFLICT (query_key, lat, lon) DO NOTHING`,
+        params
+      );
+    }
+
+    return NextResponse.json({ resultados });
+  } catch (error) {
+    console.error("GET /api/v1/geocode", error);
+    return NextResponse.json({ error: "No se pudo geocodificar la búsqueda" }, { status: 502 });
+  }
+}

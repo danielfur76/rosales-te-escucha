@@ -1,0 +1,120 @@
+"use client";
+
+import type { EstadoReclamo } from "@/lib/catalogos";
+import { ESTADO_CORTO, ESTADO_LABELS } from "@/lib/catalogos";
+
+export function getSessionId(): string {
+  if (typeof window === "undefined") return "server";
+  const key = "rosales_session_id";
+  let id = window.localStorage.getItem(key);
+  if (!id) {
+    id = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    window.localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+export function estadoLabel(estado: string): string {
+  return ESTADO_LABELS[estado as EstadoReclamo] || estado;
+}
+
+export function estadoCorto(estado: string): string {
+  return ESTADO_CORTO[estado as EstadoReclamo] || estado;
+}
+
+export function estadoClase(estado: string): string {
+  switch (estado) {
+    case "recibido":
+      return "bg-sky-100 text-sky-800";
+    case "en_evaluacion":
+      return "bg-amber-100 text-amber-800";
+    case "derivado":
+      return "bg-violet-100 text-violet-800";
+    case "en_proceso":
+      return "bg-blue-100 text-blue-800";
+    case "resuelto":
+      return "bg-emerald-100 text-emerald-800";
+    case "no_corresponde":
+      return "bg-slate-200 text-slate-600";
+    default:
+      return "bg-slate-100 text-slate-700";
+  }
+}
+
+export function prioridadLabel(prioridad: number): string {
+  switch (prioridad) {
+    case 4:
+      return "Crítica";
+    case 3:
+      return "Alta";
+    case 2:
+      return "Media";
+    default:
+      return "Baja";
+  }
+}
+
+export function prioridadClase(prioridad: number): string {
+  switch (prioridad) {
+    case 4:
+      return "bg-red-100 text-red-800";
+    case 3:
+      return "bg-orange-100 text-orange-800";
+    case 2:
+      return "bg-yellow-100 text-yellow-800";
+    default:
+      return "bg-slate-100 text-slate-700";
+  }
+}
+
+export function formatDate(value: string): string {
+  return new Intl.DateTimeFormat("es-AR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+export function compressImage(file: File): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      resolve(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxWidth = 1024;
+      const scale = Math.min(1, maxWidth / image.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(null);
+        return;
+      }
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      const qualities = [0.75, 0.62, 0.5, 0.38, 0.28];
+      let index = 0;
+      const tryQuality = () => {
+        const dataUrl = canvas.toDataURL("image/webp", qualities[index]);
+        const bytes = Math.ceil((dataUrl.length - "data:image/webp;base64,".length) * 0.75);
+        if (bytes <= 150 * 1024 || index === qualities.length - 1) {
+          resolve(dataUrl);
+          return;
+        }
+        index += 1;
+        tryQuality();
+      };
+      tryQuality();
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("No se pudo leer la imagen"));
+    };
+    image.src = url;
+  });
+}
