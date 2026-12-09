@@ -1,11 +1,11 @@
 function dataUrlToBytes(dataUrl: string) {
-  const [header, base64] = dataUrl.split(",");
-  if (!header.startsWith("data:image/webp;base64,") || !base64) {
+  const match = dataUrl.match(/^data:(image\/(?:webp|jpeg|png));base64,(.+)$/);
+  if (!match) {
     throw new Error("Formato de imagen inválido");
   }
   return {
-    mime: "image/webp",
-    bytes: Buffer.from(base64, "base64"),
+    mime: match[1],
+    bytes: Buffer.from(match[2], "base64"),
   };
 }
 
@@ -18,19 +18,20 @@ export async function guardarImagen(dataUrl: string): Promise<{ url: string; sto
     return { url: dataUrl, storage: "inline" };
   }
 
-  const { bytes } = dataUrlToBytes(dataUrl);
+  const { mime, bytes } = dataUrlToBytes(dataUrl);
   if (bytes.length > 150 * 1024) {
     throw new Error("La imagen supera 150 KB después de comprimir");
   }
 
-  const path = `reclamos/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.webp`;
+  const ext = mime === "image/png" ? "png" : mime === "image/jpeg" ? "jpg" : "webp";
+  const path = `reclamos/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
   const endpoint = `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/${bucket}/${path}`;
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
       apikey: serviceRoleKey,
       Authorization: `Bearer ${serviceRoleKey}`,
-      "Content-Type": "image/webp",
+      "Content-Type": mime,
       "Cache-Control": "max-age=31536000",
     },
     body: new Uint8Array(bytes),

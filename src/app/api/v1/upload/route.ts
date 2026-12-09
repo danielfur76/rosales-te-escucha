@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
     if (typeof image !== "string" || !image.startsWith("data:image/")) {
       return NextResponse.json({ error: "Se requiere una imagen en formato base64" }, { status: 400 });
     }
-    if (!image.startsWith("data:image/webp;base64,") && !image.startsWith("data:image/jpeg;base64,")) {
+    if (!image.startsWith("data:image/webp;base64,") && !image.startsWith("data:image/jpeg;base64,") && !image.startsWith("data:image/png;base64,")) {
       return NextResponse.json({ error: "Formato de imagen inválido" }, { status: 400 });
     }
     if (image.length > 300000) {
