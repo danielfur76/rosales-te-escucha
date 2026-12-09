@@ -158,10 +158,12 @@ export default function MapaReclamos() {
       const zoom = Number(process.env.NEXT_PUBLIC_DEFAULT_ZOOM || "13");
 
       const map = L.map(mapRef.current, {
-        zoomControl: true,
+        zoomControl: false,
         attributionControl: true,
         preferCanvas: true, // Better performance on mobile
       }).setView([lat, lon], zoom);
+
+      L.control.zoom({ position: "topright" }).addTo(map);
 
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
@@ -622,8 +624,15 @@ export default function MapaReclamos() {
           <a className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/20" href="/seguimiento">
             Mi reclamo
           </a>
-          <a className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/20" href="/admin">
-            Admin
+          <a
+            className="flex items-center rounded-lg border border-white/40 bg-white/10 p-2 text-white hover:bg-white/20"
+            href="/admin"
+            title="Administración municipal"
+            aria-label="Administración municipal"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+              <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+            </svg>
           </a>
         </div>
       </header>
