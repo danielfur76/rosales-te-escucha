@@ -64,15 +64,19 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
     const cluster = clusterRef.current;
     if (!map || !cluster) return;
 
-    heatRef.current?.remove();
-    heatRef.current = null;
+    if (heatRef.current) {
+      map.removeLayer(heatRef.current);
+      heatRef.current = null;
+    }
 
     if (modo === "heat") {
-      (map as L.Map).removeLayer(cluster as unknown as L.Layer);
+      map.removeLayer(cluster as unknown as L.Layer);
       const puntos = reclamos.map(
         (r) => [r.lat, r.lon, 1 + (r.adhesiones_count || 0)] as [number, number, number]
       );
-      heatRef.current = L.heatLayer(puntos, { radius: 30, blur: 24, maxZoom: 15 }).addTo(map);
+      const heat = L.heatLayer(puntos, { radius: 30, blur: 24, maxZoom: 15 });
+      map.addLayer(heat);
+      heatRef.current = heat;
     } else {
       map.addLayer(cluster as unknown as L.Layer);
     }
