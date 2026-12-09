@@ -18,6 +18,46 @@ function displayName(properties: Record<string, unknown>) {
   return [...new Set(partes)].join(", ") || "Ubicación encontrada";
 }
 
+async function fetchNominatim(q: string): Promise<ResultadoGeocodificacion[]> {
+  const url = new URL("https://nominatim.openstreetmap.org/search");
+  url.searchParams.set("q", q);
+  url.searchParams.set("format", "json");
+  url.searchParams.set("limit", "5");
+  url.searchParams.set("countrycodes", "ar");
+  url.searchParams.set("addressdetails", "1");
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "RosalesTeEscucha/1.0 (Coronel Rosales, Buenos Aires)",
+      },
+      signal: controller.signal,
+      next: { revalidate: 0 },
+    });
+    if (!response.ok) throw new Error(`Nominatim respondió ${response.status}`);
+
+    const data = (await response.json()) as Array<{
+      lat?: string;
+      lon?: string;
+      display_name?: string;
+    }>;
+    return (Array.isArray(data) ? data : [])
+      .map((item) => {
+        const lat = Number(item.lat);
+        const lon = Number(item.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || !item.display_name) return null;
+        return { display_name: item.display_name, lat, lon };
+      })
+      .filter((resultado): resultado is ResultadoGeocodificacion => resultado !== null)
+      .slice(0, 5);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function fetchPhoton(q: string): Promise<ResultadoGeocodificacion[]> {
   const url = new URL("https://photon.komoot.io/api/");
   url.searchParams.set("q", q);
@@ -86,7 +126,13 @@ export async function GET(request: NextRequest) {
       console.warn("geocoding_cache no disponible, usando Photon directo:", cacheError);
     }
 
-    const resultados = await fetchPhoton(q);
+    let resultados: ResultadoGeocodificacion[] = [];
+    try {
+      resultados = await fetchNominatim(q);
+    } catch (nominatimError) {
+      console.warn("Nominatim falló, probando Photon:", nominatimError);
+      resultados = await fetchPhoton(q);
+    }
     if (resultados.length) {
       try {
         const values = resultados
