@@ -79,6 +79,7 @@ export default function MapaReclamos() {
   const [adheriendo, setAdheriendo] = useState(false);
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const cargarReclamos = useCallback(async () => {
     const map = mapInstanceRef.current;
@@ -469,10 +470,8 @@ export default function MapaReclamos() {
   const tomarFoto = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        setMostrandoCamara(true);
-      }
+      streamRef.current = stream;
+      setMostrandoCamara(true);
     } catch (e) {
       setMensaje("No se pudo acceder a la cámara");
     }
@@ -497,12 +496,19 @@ export default function MapaReclamos() {
     }, "image/jpeg", 0.8);
   };
 
+  useEffect(() => {
+    if (mostrandoCamara && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+    }
+  }, [mostrandoCamara]);
+
   const cerrarCamara = () => {
-    const video = videoRef.current;
-    if (video && video.srcObject) {
-      const stream = video.srcObject as MediaStream;
-      stream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
-      video.srcObject = null;
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
     }
     setMostrandoCamara(false);
   };
