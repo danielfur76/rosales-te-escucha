@@ -586,7 +586,20 @@ export default function MapaReclamos() {
           <select
             className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
             value={localidadFiltro}
-            onChange={(e) => setLocalidadFiltro(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setLocalidadFiltro(value);
+              const loc = localidades.find((l) => String(l.id) === value);
+              const centro = loc ? CENTROIDES_LOCALIDADES[loc.nombre] : null;
+              if (centro) {
+                mapInstanceRef.current?.flyTo([centro.lat, centro.lon], 14);
+              } else {
+                const lat = Number(process.env.NEXT_PUBLIC_DEFAULT_LAT || "-38.8805");
+                const lon = Number(process.env.NEXT_PUBLIC_DEFAULT_LON || "-62.07503");
+                const zoom = Number(process.env.NEXT_PUBLIC_DEFAULT_ZOOM || "13");
+                mapInstanceRef.current?.flyTo([lat, lon], zoom);
+              }
+            }}
           >
             <option value="">Todas las localidades</option>
             {localidades.map((l) => (
