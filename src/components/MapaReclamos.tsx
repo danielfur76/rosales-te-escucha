@@ -77,6 +77,8 @@ export default function MapaReclamos() {
   const [duplicados, setDuplicados] = useState<Reclamo[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [adheriendo, setAdheriendo] = useState(false);
+  const [buscandoGeo, setBuscandoGeo] = useState(false);
+  const [geoConsultado, setGeoConsultado] = useState(false);
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -253,6 +255,7 @@ export default function MapaReclamos() {
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       try {
+        setBuscandoGeo(true);
         const res = await fetch(`/api/v1/geocode?q=${encodeURIComponent(busqueda.trim())}`, {
           signal: controller.signal,
           cache: "no-store",
@@ -261,6 +264,9 @@ export default function MapaReclamos() {
         if (res.ok) setResultadosGeo(data.resultados || []);
       } catch {
         // La búsqueda es best-effort; el usuario puede elegir punto en el mapa.
+      } finally {
+        setBuscandoGeo(false);
+        setGeoConsultado(true);
       }
     }, 600);
 
@@ -297,6 +303,7 @@ export default function MapaReclamos() {
 
   const actualizarBusqueda = (value: string) => {
     setBusqueda(value);
+    setGeoConsultado(false);
     if (value.trim().length < 3) setResultadosGeo([]);
   };
 
@@ -602,6 +609,16 @@ export default function MapaReclamos() {
                 placeholder="Ej: Av. San Martín y Roque Sáenz Peña"
               />
             </label>
+            {buscandoGeo && (
+              <p className="mb-3 rounded-lg border bg-white px-3 py-2 text-sm text-slate-500">
+                Buscando…
+              </p>
+            )}
+            {!buscandoGeo && geoConsultado && resultadosGeo.length === 0 && (
+              <p className="mb-3 rounded-lg border bg-white px-3 py-2 text-sm text-slate-500">
+                Sin resultados — podés marcar el punto directamente en el mapa
+              </p>
+            )}
             {resultadosGeo.length > 0 && (
               <div className="mb-3 max-h-36 overflow-y-auto rounded-lg border bg-white">
                 {resultadosGeo.map((r, i) => (
