@@ -69,32 +69,40 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ resultados: [] });
     }
 
-    const cached = await query<ResultadoGeocodificacion & { rank: number }>(
-      `SELECT lat::float8 AS lat, lon::float8 AS lon, display_name, rank
-       FROM geocoding_cache
-       WHERE lower(trim(query)) = lower(trim($1))
-       ORDER BY rank ASC
-       LIMIT 5`,
-      [q]
-    );
+    try {
+      const cached = await query<ResultadoGeocodificacion & { rank: number }>(
+        `SELECT lat::float8 AS lat, lon::float8 AS lon, display_name, rank
+         FROM geocoding_cache
+         WHERE lower(trim(query)) = lower(trim($1))
+         ORDER BY rank ASC
+         LIMIT 5`,
+        [q]
+      );
 
-    if (cached.length) {
-      return NextResponse.json({ resultados: cached });
+      if (cached.length) {
+        return NextResponse.json({ resultados: cached });
+      }
+    } catch (cacheError) {
+      console.warn("geocoding_cache no disponible, usando Photon directo:", cacheError);
     }
 
     const resultados = await fetchPhoton(q);
     if (resultados.length) {
-      const values = resultados
-        .map((_, i) => `($1, $${i * 4 + 2}, $${i * 4 + 3}, $${i * 4 + 4}, $${i * 4 + 5})`)
-        .join(", ");
-      const params: unknown[] = [q];
-      resultados.forEach((r, i) => params.push(r.lat, r.lon, r.display_name, i));
-      await query(
-        `INSERT INTO geocoding_cache (query, lat, lon, display_name, rank)
-         VALUES ${values}
-         ON CONFLICT (query_key, lat, lon) DO NOTHING`,
-        params
-      );
+      try {
+        const values = resultados
+          .map((_, i) => `($1, $${i * 4 + 2}, $${i * 4 + 3}, $${i * 4 + 4}, $${i * 4 + 5})`)
+          .join(", ");
+        const params: unknown[] = [q];
+        resultados.forEach((r, i) => params.push(r.lat, r.lon, r.display_name, i));
+        await query(
+          `INSERT INTO geocoding_cache (query, lat, lon, display_name, rank)
+           VALUES ${values}
+           ON CONFLICT (query_key, lat, lon) DO NOTHING`,
+          params
+        );
+      } catch (cacheError) {
+        console.warn("No se pudo guardar en geocoding_cache:", cacheError);
+      }
     }
 
     return NextResponse.json({ resultados });
