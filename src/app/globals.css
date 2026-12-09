@@ -45,9 +45,9 @@ body {
   width: 28px;
   height: 28px;
   border-radius: 9999px;
-  background: #0f766e;
+  background: #3692BD;
   border: 4px solid white;
-  box-shadow: 0 0 0 2px #0f766e, 0 6px 14px rgb(15 23 42 / 0.35);
+  box-shadow: 0 0 0 2px #3692BD, 0 6px 14px rgb(15 23 42 / 0.35);
 }
 
 .cluster-marker {
@@ -57,7 +57,7 @@ body {
   width: 38px;
   height: 38px;
   border-radius: 9999px;
-  background: #0f766e;
+  background: #3692BD;
   border: 3px solid white;
   color: white;
   font-size: 13px;

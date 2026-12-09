@@ -201,12 +201,12 @@ export default function AdminPage() {
             <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/">Ver mapa</Link>
             <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/seguimiento">Seguimiento</Link>
             <button
-              className={`rounded-lg px-3 py-2 text-sm font-semibold ${mostrarMapa ? "bg-teal-700 text-white" : "border bg-white"}`}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold ${mostrarMapa ? "bg-rosales text-white" : "border bg-white"}`}
               onClick={() => setMostrarMapa((v) => !v)}
             >
               {mostrarMapa ? "Ocultar mapa" : "Ver mapa"}
             </button>
-            <a className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=csv${exportParams ? `&${exportParams}` : ""}`}>
+            <a className="rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=csv${exportParams ? `&${exportParams}` : ""}`}>
               Exportar CSV
             </a>
             <a className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=geojson${exportParams ? `&${exportParams}` : ""}`}>
@@ -265,7 +265,7 @@ export default function AdminPage() {
           </label>
         </div>
 
-        {mensaje && <div className="mb-4 rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{mensaje}</div>}
+        {mensaje && <div className="mb-4 rounded-xl bg-rosales-light p-3 text-sm text-rosales-dark">{mensaje}</div>}
 
         <div className="overflow-hidden rounded-2xl border bg-white">
           <div className="overflow-x-auto">
@@ -329,7 +329,7 @@ export default function AdminPage() {
                           </select>
                           <div className="flex gap-2">
                             <button
-                              className="flex-1 rounded-lg bg-teal-700 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                              className="flex-1 rounded-lg bg-rosales px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
                               disabled={guardandoId === r.id || estadoActual === r.estado}
                               onClick={() => actualizarEstado(r)}
                             >
@@ -393,9 +393,9 @@ export default function AdminPage() {
             </dl>
 
             {detalle.respuesta_publica && (
-              <div className="mb-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm">
-                <p className="font-semibold text-teal-900">Respuesta pública</p>
-                <p className="mt-1 text-teal-900/80">{detalle.respuesta_publica}</p>
+              <div className="mb-3 rounded-xl border border-rosales/40 bg-rosales-light p-3 text-sm">
+                <p className="font-semibold text-rosales-dark">Respuesta pública</p>
+                <p className="mt-1 text-rosales-dark/80">{detalle.respuesta_publica}</p>
               </div>
             )}
 
@@ -424,7 +424,7 @@ export default function AdminPage() {
                   ))}
                 </select>
                 <button
-                  className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                  className="rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
                   disabled={guardandoId === detalle.id || (estadosLocales[detalle.id] || detalle.estado) === detalle.estado}
                   onClick={() => actualizarEstado(detalle)}
                 >

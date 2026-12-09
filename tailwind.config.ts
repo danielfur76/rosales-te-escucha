@@ -11,6 +11,15 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        // Colores institucionales del Municipio de Coronel Rosales (mcr.gob.ar)
+        rosales: {
+          DEFAULT: "#3692BD",
+          dark: "#2A7496",
+          light: "#E3F0F7",
+          accent: "#FF1379",
+          accentDark: "#D60B6A",
+          ink: "#263238",
+        },
       },
     },
   },

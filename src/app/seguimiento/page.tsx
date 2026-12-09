@@ -75,7 +75,7 @@ export default function SeguimientoPage() {
     <main className="min-h-screen bg-slate-100 p-4 text-slate-900 sm:p-6">
       <div className="mx-auto max-w-2xl">
         <div className="mb-5">
-          <Link href="/" className="text-sm font-medium text-teal-700 hover:underline">← Volver al mapa</Link>
+          <Link href="/" className="text-sm font-medium text-rosales hover:underline">← Volver al mapa</Link>
           <h1 className="mt-1 text-2xl font-bold">Rosales Te Escucha</h1>
           <p className="text-sm text-slate-500">Consultá el estado de tu reclamo con el código de seguimiento</p>
         </div>
@@ -91,7 +91,7 @@ export default function SeguimientoPage() {
           <button
             type="submit"
             disabled={buscando}
-            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+            className="rounded-lg bg-rosales px-4 py-2 text-sm font-semibold text-white hover:bg-rosales-dark disabled:opacity-50"
           >
             {buscando ? "Buscando…" : "Consultar"}
           </button>
@@ -122,9 +122,9 @@ export default function SeguimientoPage() {
             {reclamo.descripcion && <p className="mt-4 text-sm text-slate-600">{reclamo.descripcion}</p>}
 
             {reclamo.respuesta_publica && (
-              <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm">
-                <p className="font-semibold text-teal-900">Respuesta del municipio</p>
-                <p className="mt-1 text-teal-900/80">{reclamo.respuesta_publica}</p>
+              <div className="mt-4 rounded-xl border border-rosales/40 bg-rosales-light p-3 text-sm">
+                <p className="font-semibold text-rosales-dark">Respuesta del municipio</p>
+                <p className="mt-1 text-rosales-dark/80">{reclamo.respuesta_publica}</p>
               </div>
             )}
 

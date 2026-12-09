@@ -25,7 +25,7 @@ const ESTADOS = [
 ] as const;
 
 function reclamoIcon(reclamo: Reclamo) {
-  const color = reclamo.categoria?.color || "#2563eb";
+  const color = reclamo.categoria?.color || "#3692BD";
   const texto = reclamo.adhesiones_count > 0 ? String(reclamo.adhesiones_count) : "";
   return L.divIcon({
     className: "",
@@ -575,14 +575,14 @@ export default function MapaReclamos() {
 
   return (
     <div className="flex h-[100dvh] w-full flex-col bg-slate-100">
-      <header className="z-20 flex flex-wrap items-center gap-3 border-b bg-white px-4 py-3 shadow-sm">
+      <header className="z-20 flex flex-wrap items-center gap-3 border-b border-rosales-dark bg-rosales px-4 py-3 text-white shadow-sm">
         <div className="min-w-0">
-          <h1 className="truncate text-lg font-bold text-slate-900">Rosales Te Escucha</h1>
-          <p className="truncate text-xs text-slate-500">Participación ciudadana · Coronel Rosales</p>
+          <h1 className="truncate text-lg font-bold">Rosales Te Escucha</h1>
+          <p className="truncate text-xs text-white/80">Municipio de Coronel Rosales · Participación ciudadana</p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <select
-            className="rounded-lg border px-3 py-2 text-sm"
+            className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
             value={localidadFiltro}
             onChange={(e) => setLocalidadFiltro(e.target.value)}
           >
@@ -592,7 +592,7 @@ export default function MapaReclamos() {
             ))}
           </select>
           <select
-            className="rounded-lg border px-3 py-2 text-sm"
+            className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
             value={categoriaFiltro}
             onChange={(e) => setCategoriaFiltro(e.target.value)}
           >
@@ -602,7 +602,7 @@ export default function MapaReclamos() {
             ))}
           </select>
           <select
-            className="rounded-lg border px-3 py-2 text-sm"
+            className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
             value={estadoFiltro}
             onChange={(e) => setEstadoFiltro(e.target.value)}
           >
@@ -611,7 +611,7 @@ export default function MapaReclamos() {
             ))}
           </select>
           <button
-            className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+            className="rounded-lg bg-rosales-accent px-4 py-2 text-sm font-semibold text-white hover:bg-rosales-accentDark"
             onClick={() => {
               setModo("create");
               setSelected(null);
@@ -619,10 +619,10 @@ export default function MapaReclamos() {
           >
             Nuevo reclamo
           </button>
-          <a className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100" href="/seguimiento">
+          <a className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/20" href="/seguimiento">
             Mi reclamo
           </a>
-          <a className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100" href="/admin">
+          <a className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/20" href="/admin">
             Admin
           </a>
         </div>
@@ -709,7 +709,7 @@ export default function MapaReclamos() {
                         setSubtipo("");
                       }}
                       className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-xs font-medium ${
-                        activo ? "border-teal-600 bg-teal-50 text-teal-900" : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        activo ? "border-rosales bg-rosales-light text-rosales-dark" : "border-slate-200 text-slate-600 hover:bg-slate-50"
                       }`}
                     >
                       <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
@@ -837,7 +837,7 @@ export default function MapaReclamos() {
                 <div className="mt-2 flex gap-2">
                   <button
                     type="button"
-                    className="flex-1 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                    className="flex-1 rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white hover:bg-rosales-dark"
                     onClick={capturarFoto}
                   >
                     Capturar
@@ -886,7 +886,7 @@ export default function MapaReclamos() {
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
-                    className="flex-1 rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    className="flex-1 rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
                     disabled={adheriendo}
                     onClick={() => adherirseA(duplicados[0])}
                   >
@@ -906,7 +906,7 @@ export default function MapaReclamos() {
             <button
               type="submit"
               disabled={enviando || !pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)}
-              className="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+              className="w-full rounded-lg bg-rosales px-4 py-2 text-sm font-bold text-white hover:bg-rosales-dark disabled:opacity-50"
             >
               {enviando ? "Verificando y guardando…" : "Publicar reclamo"}
             </button>
@@ -972,7 +972,7 @@ export default function MapaReclamos() {
 
             {selected.estado !== "resuelto" && selected.estado !== "no_corresponde" && (
               <button
-                className="mb-4 w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                className="mb-4 w-full rounded-lg bg-rosales px-4 py-2 text-sm font-bold text-white hover:bg-rosales-dark disabled:opacity-50"
                 onClick={adherirseSeleccionado}
                 disabled={adheriendo}
               >
