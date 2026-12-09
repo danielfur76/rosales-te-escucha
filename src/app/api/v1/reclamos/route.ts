@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, withTransaction } from "@/lib/db";
+import { puntoEnPoligono } from "@/lib/catalogos";
 import {
   coordenadasValidas,
   esEstadoReclamo,
@@ -111,7 +112,12 @@ export async function POST(request: NextRequest) {
       barrio = null,
       subtipo = null,
       session_id = null,
+      website = null,
     } = body || {};
+
+    if (website) {
+      return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 });
+    }
 
     if (!Number.isInteger(categoria_id) || categoria_id <= 0) {
       return NextResponse.json({ error: "Seleccioná una categoría válida" }, { status: 400 });
@@ -124,6 +130,9 @@ export async function POST(request: NextRequest) {
     }
     if (!coordenadasValidas(lat, lon)) {
       return NextResponse.json({ error: "Coordenadas inválidas" }, { status: 400 });
+    }
+    if (!puntoEnPoligono(Number(lat), Number(lon))) {
+      return NextResponse.json({ error: "El punto está fuera del Municipio de Coronel Rosales" }, { status: 400 });
     }
     if (foto_url !== null && (typeof foto_url !== "string" || foto_url.length > 700000)) {
       return NextResponse.json({ error: "La foto no es válida o supera el tamaño permitido" }, { status: 400 });
@@ -142,6 +151,22 @@ export async function POST(request: NextRequest) {
     }
     if (!Array.isArray(fotos) || fotos.length > 6 || fotos.some((f) => typeof f !== "string" || f.length > 700000)) {
       return NextResponse.json({ error: "Las fotos no son válidas (máximo 6)" }, { status: 400 });
+    }
+
+    if (session_id) {
+      const recientes = await query<{ count: number }>(
+        `SELECT COUNT(*)::int AS count FROM reclamos r
+         JOIN adhesiones a ON a.reclamo_id = r.id
+         WHERE a.session_id = $1 AND a.nombre = 'Autor del reclamo'
+           AND r.created_at > NOW() - INTERVAL '1 hour'`,
+        [String(session_id)]
+      );
+      if (recientes.length && recientes[0].count >= 5) {
+        return NextResponse.json(
+          { error: "Demasiados reclamos en poco tiempo. Intentá de nuevo en una hora." },
+          { status: 429 }
+        );
+      }
     }
 
     const reclamo = await withTransaction(async (client) => {

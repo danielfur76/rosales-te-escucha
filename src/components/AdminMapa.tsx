@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
+import "leaflet.heat";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import type { Reclamo } from "@/types";
@@ -20,7 +21,9 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const clusterRef = useRef<MarkerClusterGroup | null>(null);
+  const heatRef = useRef<L.HeatLayer | null>(null);
   const ajustadoRef = useRef(false);
+  const [modo, setModo] = useState<"markers" | "heat">("markers");
 
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
@@ -52,8 +55,28 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
       map.remove();
       mapInstanceRef.current = null;
       clusterRef.current = null;
+      heatRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const cluster = clusterRef.current;
+    if (!map || !cluster) return;
+
+    heatRef.current?.remove();
+    heatRef.current = null;
+
+    if (modo === "heat") {
+      (map as L.Map).removeLayer(cluster as unknown as L.Layer);
+      const puntos = reclamos.map(
+        (r) => [r.lat, r.lon, 1 + (r.adhesiones_count || 0)] as [number, number, number]
+      );
+      heatRef.current = L.heatLayer(puntos, { radius: 30, blur: 24, maxZoom: 15 }).addTo(map);
+    } else {
+      map.addLayer(cluster as unknown as L.Layer);
+    }
+  }, [modo, reclamos]);
 
   useEffect(() => {
     const cluster = clusterRef.current;
@@ -82,5 +105,29 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
     }
   }, [reclamos]);
 
-  return <div ref={mapRef} className="h-[420px] w-full overflow-hidden rounded-xl border" />;
+  return (
+    <div>
+      <div className="mb-2 flex gap-1">
+        <button
+          type="button"
+          onClick={() => setModo("markers")}
+          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+            modo === "markers" ? "border-rosales bg-rosales text-white" : "bg-white text-slate-600"
+          }`}
+        >
+          Marcadores
+        </button>
+        <button
+          type="button"
+          onClick={() => setModo("heat")}
+          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+            modo === "heat" ? "border-rosales bg-rosales text-white" : "bg-white text-slate-600"
+          }`}
+        >
+          Mapa de calor
+        </button>
+      </div>
+      <div ref={mapRef} className="h-[420px] w-full overflow-hidden rounded-xl border" />
+    </div>
+  );
 }

@@ -52,3 +52,28 @@ export const CENTROIDES_LOCALIDADES: Record<string, { lat: number; lon: number }
   "Calderón": { lat: -38.7231, lon: -62.0603 },
   "Puerto Belgrano": { lat: -38.88716, lon: -62.1046 },
 };
+
+export const POLIGONO_ROSALES: [number, number][] = [
+  [-38.665, -62.115],
+  [-38.685, -61.88],
+  [-38.75, -61.64],
+  [-38.87, -61.48],
+  [-39.04, -61.5],
+  [-38.96, -61.8],
+  [-38.93, -62.06],
+  [-38.905, -62.175],
+  [-38.845, -62.19],
+  [-38.72, -62.14],
+];
+
+export function puntoEnPoligono(lat: number, lon: number, poligono: [number, number][] = POLIGONO_ROSALES): boolean {
+  let dentro = false;
+  for (let i = 0, j = poligono.length - 1; i < poligono.length; j = i++) {
+    const [latI, lonI] = poligono[i];
+    const [latJ, lonJ] = poligono[j];
+    if (lonI > lon !== lonJ > lon && lat < ((latJ - latI) * (lon - lonI)) / (lonJ - lonI) + latI) {
+      dentro = !dentro;
+    }
+  }
+  return dentro;
+}

@@ -6,7 +6,7 @@ import { MarkerClusterGroup } from "leaflet.markercluster";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import type { Categoria, HistorialEstado, Localidad, Reclamo, ResultadoGeocodificacion } from "@/types";
-import { CENTROIDES_LOCALIDADES, DISCLAIMER_ESTACIONAMIENTO, ESTADOS_RECLAMO, SUBTIPOS_ESTACIONAMIENTO } from "@/lib/catalogos";
+import { CENTROIDES_LOCALIDADES, DISCLAIMER_ESTACIONAMIENTO, ESTADOS_RECLAMO, puntoEnPoligono, SUBTIPOS_ESTACIONAMIENTO } from "@/lib/catalogos";
 import {
   compressImage,
   estadoClase,
@@ -80,6 +80,7 @@ export default function MapaReclamos() {
   const [buscandoGeo, setBuscandoGeo] = useState(false);
   const [geoConsultado, setGeoConsultado] = useState(false);
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
+  const [website, setWebsite] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }) => void>(() => {});
@@ -281,6 +282,10 @@ export default function MapaReclamos() {
   }, [busqueda, modo]);
 
   const seleccionarPunto = (point: { lat: number; lon: number }) => {
+    if (!puntoEnPoligono(point.lat, point.lon)) {
+      setMensaje("El punto está fuera del Municipio de Coronel Rosales");
+      return;
+    }
     setPending(point);
     let mejorId: number | null = null;
     let mejorDist = Infinity;
@@ -436,6 +441,8 @@ export default function MapaReclamos() {
           localidad_id: localidadId ? Number(localidadId) : null,
           barrio: barrio || null,
           subtipo: subtipo || null,
+          session_id: getSessionId(),
+          website,
         }),
       });
       const data = await res.json();
@@ -672,6 +679,20 @@ export default function MapaReclamos() {
               <button type="button" className="rounded-lg border px-2 py-1 text-sm" onClick={() => setModo("view")}>
                 Cerrar
               </button>
+            </div>
+
+            <div aria-hidden="true" className="absolute -left-[9999px] top-0 h-0 w-0 overflow-hidden">
+              <label>
+                Website
+                <input
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                />
+              </label>
             </div>
 
             <label className="mb-3 block text-sm font-medium text-slate-700">
