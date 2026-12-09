@@ -68,4 +68,5 @@ export interface ResultadoGeocodificacion {
   display_name: string;
   lat: number;
   lon: number;
+  barrio?: string | null;
 }

@@ -43,13 +43,17 @@ async function fetchNominatim(q: string): Promise<ResultadoGeocodificacion[]> {
       lat?: string;
       lon?: string;
       display_name?: string;
+      address?: Record<string, unknown>;
     }>;
     return (Array.isArray(data) ? data : [])
-      .map((item) => {
+      .map((item): ResultadoGeocodificacion | null => {
         const lat = Number(item.lat);
         const lon = Number(item.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon) || !item.display_name) return null;
-        return { display_name: item.display_name, lat, lon };
+        const addr = item.address || {};
+        const barrio = [addr.neighbourhood, addr.suburb, addr.city_district, addr.quarter, addr.residential]
+          .find((v): v is string => typeof v === "string" && v.trim().length > 0) || null;
+        return { display_name: item.display_name, lat, lon, barrio };
       })
       .filter((resultado): resultado is ResultadoGeocodificacion => resultado !== null)
       .slice(0, 5);

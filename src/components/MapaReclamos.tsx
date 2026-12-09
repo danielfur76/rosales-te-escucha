@@ -6,7 +6,7 @@ import { MarkerClusterGroup } from "leaflet.markercluster";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import type { Categoria, HistorialEstado, Localidad, Reclamo, ResultadoGeocodificacion } from "@/types";
-import { DISCLAIMER_ESTACIONAMIENTO, ESTADOS_RECLAMO, SUBTIPOS_ESTACIONAMIENTO } from "@/lib/catalogos";
+import { CENTROIDES_LOCALIDADES, DISCLAIMER_ESTACIONAMIENTO, ESTADOS_RECLAMO, SUBTIPOS_ESTACIONAMIENTO } from "@/lib/catalogos";
 import {
   compressImage,
   estadoClase,
@@ -82,6 +82,7 @@ export default function MapaReclamos() {
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }) => void>(() => {});
 
   const cargarReclamos = useCallback(async () => {
     const map = mapInstanceRef.current;
@@ -186,7 +187,7 @@ export default function MapaReclamos() {
       map.on("zoomend", () => loadRef.current?.());
       map.on("click", (event) => {
         if (modeRef.current === "create") {
-          setPending({ lat: event.latlng.lat, lon: event.latlng.lng });
+          seleccionarPuntoRef.current({ lat: event.latlng.lat, lon: event.latlng.lng });
           setDireccion("");
         }
       });
@@ -236,7 +237,7 @@ export default function MapaReclamos() {
     }).addTo(map);
     marker.on("dragend", () => {
       const position = marker.getLatLng();
-      setPending({ lat: position.lat, lon: position.lng });
+      seleccionarPuntoRef.current({ lat: position.lat, lon: position.lng });
       setDireccion("");
     });
     pendingMarkerRef.current = marker;
@@ -276,6 +277,26 @@ export default function MapaReclamos() {
     };
   }, [busqueda, modo]);
 
+  const seleccionarPunto = (point: { lat: number; lon: number }) => {
+    setPending(point);
+    let mejorId: number | null = null;
+    let mejorDist = Infinity;
+    for (const loc of localidades) {
+      const centroide = CENTROIDES_LOCALIDADES[loc.nombre];
+      if (!centroide) continue;
+      const d = (centroide.lat - point.lat) ** 2 + (centroide.lon - point.lon) ** 2;
+      if (d < mejorDist) {
+        mejorDist = d;
+        mejorId = loc.id;
+      }
+    }
+    if (mejorId !== null) setLocalidadId(String(mejorId));
+  };
+
+  useEffect(() => {
+    seleccionarPuntoRef.current = seleccionarPunto;
+  });
+
   const centrarEnUbicacion = () => {
     if (!navigator.geolocation) {
       setMensaje("Tu navegador no soporta geolocalización");
@@ -284,7 +305,7 @@ export default function MapaReclamos() {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const point = { lat: position.coords.latitude, lon: position.coords.longitude };
-        setPending(point);
+        seleccionarPunto(point);
         setDireccion("");
         mapInstanceRef.current?.flyTo([point.lat, point.lon], 17);
       },
@@ -294,9 +315,10 @@ export default function MapaReclamos() {
 
   const seleccionarResultado = (resultado: ResultadoGeocodificacion) => {
     const point = { lat: resultado.lat, lon: resultado.lon };
-    setPending(point);
+    seleccionarPunto(point);
     setDireccion(resultado.display_name);
     setBusqueda(resultado.display_name);
+    if (resultado.barrio) setBarrio(resultado.barrio);
     setResultadosGeo([]);
     mapInstanceRef.current?.flyTo([point.lat, point.lon], 17);
   };
@@ -693,7 +715,7 @@ export default function MapaReclamos() {
 
             <div className="mb-3 grid grid-cols-2 gap-2">
               <label className="block text-sm font-medium text-slate-700">
-                Localidad
+                Localidad <span className="text-xs font-normal text-slate-500">(se detecta al marcar el punto)</span>
                 <select
                   className="mt-1 w-full rounded-lg border px-3 py-2"
                   value={localidadId}

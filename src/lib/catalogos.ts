@@ -42,3 +42,13 @@ export const SUBTIPOS_ESTACIONAMIENTO = [
 
 export const DISCLAIMER_ESTACIONAMIENTO =
   "El reclamo será remitido al área competente para su evaluación e intervención. No se expondrán públicamente datos personales del denunciante.";
+
+export const CENTROIDES_LOCALIDADES: Record<string, { lat: number; lon: number }> = {
+  "Punta Alta": { lat: -38.8805, lon: -62.07503 },
+  "Pehuen Co": { lat: -38.9971, lon: -61.5546 },
+  "Villa del Mar": { lat: -38.85244, lon: -62.11655 },
+  "Villa Arias": { lat: -38.8069, lon: -62.095 },
+  "Bajo Hondo": { lat: -38.7667, lon: -61.9 },
+  "Calderón": { lat: -38.7231, lon: -62.0603 },
+  "Puerto Belgrano": { lat: -38.88716, lon: -62.1046 },
+};
