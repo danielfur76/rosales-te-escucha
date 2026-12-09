@@ -676,7 +676,11 @@ export default function MapaReclamos() {
                 <h2 className="text-lg font-bold text-slate-900">Nuevo reclamo</h2>
                 <p className="text-xs text-slate-500">Tocá el mapa, arrastrá el pin o buscá una dirección.</p>
               </div>
-              <button type="button" className="rounded-lg border px-2 py-1 text-sm" onClick={() => setModo("view")}>
+              <button
+                type="button"
+                className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                onClick={() => setModo("view")}
+              >
                 Cerrar
               </button>
             </div>
