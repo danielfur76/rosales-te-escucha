@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
-import "leaflet.heat";
+import { HeatLayer } from "leaflet.heat";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import type { Reclamo } from "@/types";
@@ -21,7 +21,7 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const clusterRef = useRef<MarkerClusterGroup | null>(null);
-  const heatRef = useRef<L.HeatLayer | null>(null);
+  const heatRef = useRef<HeatLayer | null>(null);
   const ajustadoRef = useRef(false);
   const [modo, setModo] = useState<"markers" | "heat">("markers");
 
@@ -65,7 +65,7 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
     if (!map || !cluster) return;
 
     if (heatRef.current) {
-      map.removeLayer(heatRef.current);
+      map.removeLayer(heatRef.current as unknown as L.Layer);
       heatRef.current = null;
     }
 
@@ -74,8 +74,8 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
       const puntos = reclamos.map(
         (r) => [r.lat, r.lon, 1 + (r.adhesiones_count || 0)] as [number, number, number]
       );
-      const heat = L.heatLayer(puntos, { radius: 30, blur: 24, maxZoom: 15 });
-      map.addLayer(heat);
+      const heat = new HeatLayer(puntos, { radius: 30, blur: 24, maxZoom: 15 });
+      map.addLayer(heat as unknown as L.Layer);
       heatRef.current = heat;
     } else {
       map.addLayer(cluster as unknown as L.Layer);
