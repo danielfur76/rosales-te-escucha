@@ -83,6 +83,7 @@ export default function MapaReclamos() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }) => void>(() => {});
+  const reverseGeoSeq = useRef(0);
 
   const cargarReclamos = useCallback(async () => {
     const map = mapInstanceRef.current;
@@ -291,6 +292,20 @@ export default function MapaReclamos() {
       }
     }
     if (mejorId !== null) setLocalidadId(String(mejorId));
+
+    reverseGeoSeq.current += 1;
+    const seq = reverseGeoSeq.current;
+    fetch(`/api/v1/geocode?lat=${point.lat}&lon=${point.lon}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (seq !== reverseGeoSeq.current || !data?.resultado) return;
+        const r = data.resultado as ResultadoGeocodificacion;
+        setDireccion((prev) => prev || r.display_name);
+        if (r.barrio) setBarrio((prev) => prev || r.barrio!);
+      })
+      .catch(() => {
+        // El reverse geocode es best-effort; el usuario puede escribir la dirección a mano.
+      });
   };
 
   useEffect(() => {

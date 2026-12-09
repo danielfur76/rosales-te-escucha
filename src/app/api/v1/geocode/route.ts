@@ -62,6 +62,41 @@ async function fetchNominatim(q: string): Promise<ResultadoGeocodificacion[]> {
   }
 }
 
+async function fetchNominatimReverse(lat: number, lon: number): Promise<ResultadoGeocodificacion | null> {
+  const url = new URL("https://nominatim.openstreetmap.org/reverse");
+  url.searchParams.set("lat", String(lat));
+  url.searchParams.set("lon", String(lon));
+  url.searchParams.set("format", "json");
+  url.searchParams.set("addressdetails", "1");
+  url.searchParams.set("zoom", "18");
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "RosalesTeEscucha/1.0 (Coronel Rosales, Buenos Aires)",
+      },
+      signal: controller.signal,
+      next: { revalidate: 0 },
+    });
+    if (!response.ok) throw new Error(`Nominatim reverse respondió ${response.status}`);
+
+    const data = (await response.json()) as {
+      display_name?: string;
+      address?: Record<string, unknown>;
+    };
+    if (!data.display_name) return null;
+    const addr = data.address || {};
+    const barrio = [addr.neighbourhood, addr.suburb, addr.city_district, addr.quarter, addr.residential]
+      .find((v): v is string => typeof v === "string" && v.trim().length > 0) || null;
+    return { display_name: data.display_name, lat, lon, barrio };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function fetchPhoton(q: string): Promise<ResultadoGeocodificacion[]> {
   const url = new URL("https://photon.komoot.io/api/");
   url.searchParams.set("q", q);
@@ -108,7 +143,23 @@ async function fetchPhoton(q: string): Promise<ResultadoGeocodificacion[]> {
 
 export async function GET(request: NextRequest) {
   try {
-    const q = (new URL(request.url).searchParams.get("q") || "").trim();
+    const params = new URL(request.url).searchParams;
+    const lat = Number(params.get("lat"));
+    const lon = Number(params.get("lon"));
+    if (params.has("lat") && params.has("lon")) {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        return NextResponse.json({ resultado: null });
+      }
+      try {
+        const resultado = await fetchNominatimReverse(lat, lon);
+        return NextResponse.json({ resultado });
+      } catch (reverseError) {
+        console.warn("Reverse geocode falló:", reverseError);
+        return NextResponse.json({ resultado: null });
+      }
+    }
+
+    const q = (params.get("q") || "").trim();
     if (q.length < 3 || q.length > 200) {
       return NextResponse.json({ resultados: [] });
     }
