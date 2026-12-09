@@ -392,6 +392,21 @@ export default function MapaReclamos() {
     if (requiereSubtipo && !subtipo) return;
     setEnviando(true);
     try {
+      let direccionFinal = direccion.trim();
+      if (!direccionFinal) {
+        try {
+          const geoRes = await fetch(`/api/v1/geocode?lat=${pending.lat}&lon=${pending.lon}`);
+          const geoData = await geoRes.json();
+          if (geoRes.ok && geoData?.resultado?.display_name) {
+            direccionFinal = geoData.resultado.display_name;
+            setDireccion(direccionFinal);
+            if (geoData.resultado.barrio) setBarrio((prev) => prev || geoData.resultado.barrio);
+          }
+        } catch {
+          // Si el reverse falla, el reclamo se envía sin dirección igual.
+        }
+      }
+
       const urlsFotos: string[] = [];
       for (const foto of fotos) {
         const upload = await fetch("/api/v1/upload", {
@@ -413,7 +428,7 @@ export default function MapaReclamos() {
           descripcion,
           lat: pending.lat,
           lon: pending.lon,
-          direccion: direccion || null,
+          direccion: direccionFinal || null,
           foto_url: urlsFotos[0] || null,
           fotos: urlsFotos,
           localidad_id: localidadId ? Number(localidadId) : null,
