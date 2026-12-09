@@ -734,7 +734,11 @@ export default function MapaReclamos() {
             )}
 
             <div className="mb-3 flex gap-2">
-              <button type="button" className="flex-1 rounded-lg border px-3 py-2 text-sm" onClick={centrarEnUbicacion}>
+              <button
+                type="button"
+                className="flex-1 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                onClick={centrarEnUbicacion}
+              >
                 Usar mi GPS
               </button>
               <div className="flex-1 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm text-slate-600">
@@ -941,7 +945,7 @@ export default function MapaReclamos() {
                   </button>
                   <button
                     type="button"
-                    className="flex-1 rounded-lg border px-3 py-2 text-sm font-semibold"
+                    className="flex-1 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
                     onClick={() => crearReclamo(true)}
                   >
                     Crear de todos modos
@@ -967,7 +971,10 @@ export default function MapaReclamos() {
                 <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">{selected.codigo}</div>
                 <h2 className="text-xl font-bold text-slate-900">{selected.titulo}</h2>
               </div>
-              <button className="rounded-lg border px-2 py-1 text-sm" onClick={() => setSelected(null)}>
+              <button
+                className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                onClick={() => setSelected(null)}
+              >
                 Cerrar
               </button>
             </div>

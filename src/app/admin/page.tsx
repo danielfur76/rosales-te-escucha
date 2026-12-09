@@ -336,7 +336,7 @@ export default function AdminPage() {
                               {guardandoId === r.id ? "Guardando…" : "Guardar"}
                             </button>
                             <button
-                              className="rounded-lg border px-3 py-1 text-xs font-semibold"
+                              className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200"
                               onClick={() => abrirDetalle(r.id)}
                             >
                               Ver
@@ -372,7 +372,12 @@ export default function AdminPage() {
                 <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">{detalle.codigo}</div>
                 <h2 className="text-xl font-bold">{detalle.titulo}</h2>
               </div>
-              <button className="rounded-lg border px-2 py-1 text-sm" onClick={() => setDetalle(null)}>Cerrar</button>
+              <button
+                className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                onClick={() => setDetalle(null)}
+              >
+                Cerrar
+              </button>
             </div>
 
             <div className="mb-3 flex flex-wrap gap-2">
