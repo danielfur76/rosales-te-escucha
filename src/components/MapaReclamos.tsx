@@ -80,6 +80,8 @@ export default function MapaReclamos() {
   const [buscandoGeo, setBuscandoGeo] = useState(false);
   const [geoConsultado, setGeoConsultado] = useState(false);
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
+  const [mostrarAyuda, setMostrarAyuda] = useState(false);
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [website, setWebsite] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -613,25 +615,6 @@ export default function MapaReclamos() {
               <option key={l.id} value={l.id}>{l.nombre}</option>
             ))}
           </select>
-          <select
-            className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
-            value={categoriaFiltro}
-            onChange={(e) => setCategoriaFiltro(e.target.value)}
-          >
-            <option value="">Todas las categorías</option>
-            {categorias.map((c) => (
-              <option key={c.id} value={c.id}>{c.nombre}</option>
-            ))}
-          </select>
-          <select
-            className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
-            value={estadoFiltro}
-            onChange={(e) => setEstadoFiltro(e.target.value)}
-          >
-            {ESTADOS.map((e) => (
-              <option key={e.value} value={e.value}>{e.label}</option>
-            ))}
-          </select>
           <button
             className="rounded-lg bg-rosales-accent px-4 py-2 text-sm font-semibold text-white hover:bg-rosales-accentDark"
             onClick={() => {
@@ -644,6 +627,15 @@ export default function MapaReclamos() {
           <a className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/20" href="/seguimiento">
             Mi reclamo
           </a>
+          <button
+            type="button"
+            className="flex items-center rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-bold text-white hover:bg-white/20"
+            onClick={() => setMostrarAyuda(true)}
+            title="¿Cómo hacer un reclamo?"
+            aria-label="Ayuda: cómo hacer un reclamo"
+          >
+            ?
+          </button>
           <a
             className="flex items-center rounded-lg border border-white/40 bg-white/10 p-2 text-white hover:bg-white/20"
             href="/admin"
@@ -660,9 +652,61 @@ export default function MapaReclamos() {
       <div className="relative flex-1 overflow-hidden">
         <div ref={mapRef} className="absolute inset-0 z-0" />
 
-        <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2">
+        <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-start gap-2">
           <div className="pointer-events-auto rounded-lg bg-white/95 px-3 py-2 text-sm shadow">
             {cargando ? "Cargando reclamos…" : `${reclamos.length} reclamos visibles`}
+          </div>
+          <div className="pointer-events-auto relative">
+            <button
+              type="button"
+              className="flex items-center gap-1.5 rounded-lg bg-white/95 px-3 py-2 text-sm font-semibold text-slate-700 shadow hover:bg-white"
+              onClick={() => setMostrarFiltros((v) => !v)}
+              title="Filtrar reclamos"
+              aria-label="Filtrar reclamos"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+                <path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z" />
+              </svg>
+              Filtros
+              {(categoriaFiltro || estadoFiltro) && (
+                <span className="h-2 w-2 rounded-full bg-rosales-accent" />
+              )}
+            </button>
+            {mostrarFiltros && (
+              <div className="absolute left-0 top-11 flex w-64 flex-col gap-2 rounded-xl border bg-white p-3 shadow-xl">
+                <select
+                  className="w-full rounded-lg border px-3 py-2 text-sm text-slate-900"
+                  value={categoriaFiltro}
+                  onChange={(e) => setCategoriaFiltro(e.target.value)}
+                >
+                  <option value="">Todas las categorías</option>
+                  {categorias.map((c) => (
+                    <option key={c.id} value={c.id}>{c.nombre}</option>
+                  ))}
+                </select>
+                <select
+                  className="w-full rounded-lg border px-3 py-2 text-sm text-slate-900"
+                  value={estadoFiltro}
+                  onChange={(e) => setEstadoFiltro(e.target.value)}
+                >
+                  {ESTADOS.map((e) => (
+                    <option key={e.value} value={e.value}>{e.label}</option>
+                  ))}
+                </select>
+                {(categoriaFiltro || estadoFiltro) && (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                    onClick={() => {
+                      setCategoriaFiltro("");
+                      setEstadoFiltro("");
+                    }}
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -1048,6 +1092,41 @@ export default function MapaReclamos() {
               {!(selected.historial || []).length && <p className="text-sm text-slate-400">Sin historial</p>}
             </div>
           </aside>
+        )}
+
+        {mostrarAyuda && (
+          <div
+            className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            onClick={() => setMostrarAyuda(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <h2 className="text-lg font-bold text-slate-900">¿Cómo hacer un reclamo?</h2>
+                <button
+                  type="button"
+                  className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                  onClick={() => setMostrarAyuda(false)}
+                >
+                  Cerrar
+                </button>
+              </div>
+              <ol className="list-decimal space-y-2 pl-5 text-sm text-slate-700">
+                <li>Tocá el botón <strong>“Nuevo reclamo”</strong> (magenta, arriba a la derecha).</li>
+                <li><strong>Marcá el punto en el mapa</strong> tocando el lugar del problema. Podés arrastrar el pin, usar <strong>“Usar mi GPS”</strong> o buscar una dirección.</li>
+                <li>La <strong>localidad, dirección y barrio se detectan solas</strong> — podés corregirlas si hace falta.</li>
+                <li>Elegí la <strong>categoría</strong> del problema (baches, luminarias, basura…).</li>
+                <li>Poné un <strong>título</strong> y describí el problema. Podés sumar <strong>hasta 4 fotos</strong>.</li>
+                <li>Si ya existe un reclamo igual cerca, te avisamos: podés <strong>adherirte</strong> al existente para darle más peso.</li>
+                <li>Publicá — te damos un <strong>código de seguimiento</strong>. Consultalo después en <strong>“Mi reclamo”</strong>.</li>
+              </ol>
+              <p className="mt-4 rounded-lg bg-rosales-light/40 p-3 text-xs text-slate-600">
+                Consejo: cuanta más gente se adhiera a un reclamo, más prioridad tiene para el municipio.
+              </p>
+            </div>
+          </div>
         )}
 
         {mensaje && (
