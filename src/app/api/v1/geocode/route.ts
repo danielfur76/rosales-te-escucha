@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { POLIGONO_ROSALES, puntoEnPoligono } from "@/lib/catalogos";
 import type { ResultadoGeocodificacion } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +23,16 @@ async function fetchNominatim(q: string): Promise<ResultadoGeocodificacion[]> {
   const url = new URL("https://nominatim.openstreetmap.org/search");
   url.searchParams.set("q", q);
   url.searchParams.set("format", "json");
-  url.searchParams.set("limit", "5");
+  url.searchParams.set("limit", "8");
   url.searchParams.set("countrycodes", "ar");
   url.searchParams.set("addressdetails", "1");
+  const lons = POLIGONO_ROSALES.map((p) => p[1]);
+  const lats = POLIGONO_ROSALES.map((p) => p[0]);
+  url.searchParams.set(
+    "viewbox",
+    `${Math.min(...lons)},${Math.max(...lats)},${Math.max(...lons)},${Math.min(...lats)}`
+  );
+  url.searchParams.set("bounded", "1");
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
@@ -175,7 +183,10 @@ export async function GET(request: NextRequest) {
       );
 
       if (cached.length) {
-        return NextResponse.json({ resultados: cached });
+        const filtrados = cached.filter((r) => puntoEnPoligono(r.lat, r.lon));
+        if (filtrados.length) {
+          return NextResponse.json({ resultados: filtrados.slice(0, 5) });
+        }
       }
     } catch (cacheError) {
       console.warn("geocoding_cache no disponible, usando Photon directo:", cacheError);
@@ -188,6 +199,7 @@ export async function GET(request: NextRequest) {
       console.warn("Nominatim falló, probando Photon:", nominatimError);
       resultados = await fetchPhoton(q);
     }
+    resultados = resultados.filter((r) => puntoEnPoligono(r.lat, r.lon)).slice(0, 5);
     if (resultados.length) {
       try {
         const values = resultados
