@@ -82,10 +82,11 @@ export default function MapaReclamos() {
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
   const [mostrarAyuda, setMostrarAyuda] = useState(false);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const [formOculto, setFormOculto] = useState(false);
   const [website, setWebsite] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }) => void>(() => {});
+  const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }, volverAlForm?: boolean) => void>(() => {});
   const reverseGeoSeq = useRef(0);
 
   const cargarReclamos = useCallback(async () => {
@@ -243,7 +244,7 @@ export default function MapaReclamos() {
     }).addTo(map);
     marker.on("dragend", () => {
       const position = marker.getLatLng();
-      seleccionarPuntoRef.current({ lat: position.lat, lon: position.lng });
+      seleccionarPuntoRef.current({ lat: position.lat, lon: position.lng }, false);
       setDireccion("");
     });
     pendingMarkerRef.current = marker;
@@ -283,12 +284,13 @@ export default function MapaReclamos() {
     };
   }, [busqueda, modo]);
 
-  const seleccionarPunto = (point: { lat: number; lon: number }) => {
+  const seleccionarPunto = (point: { lat: number; lon: number }, volverAlForm = true) => {
     if (!puntoEnPoligono(point.lat, point.lon)) {
       setMensaje("El punto está fuera del Municipio de Coronel Rosales");
       return;
     }
     setPending(point);
+    if (volverAlForm) setFormOculto(false);
     let mejorId: number | null = null;
     let mejorDist = Infinity;
     for (const loc of localidades) {
@@ -710,7 +712,23 @@ export default function MapaReclamos() {
           </div>
         </div>
 
-        {modo === "create" && (
+        {modo === "create" && formOculto && (
+          <div className="absolute bottom-4 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-2 text-sm shadow-xl">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 shrink-0 text-rosales">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+            </svg>
+            <span className="truncate text-slate-700">Tocá el mapa para marcar el punto</span>
+            <button
+              type="button"
+              className="shrink-0 rounded-full bg-rosales px-3 py-1 text-xs font-semibold text-white hover:bg-rosales-dark"
+              onClick={() => setFormOculto(false)}
+            >
+              Volver
+            </button>
+          </div>
+        )}
+
+        {modo === "create" && !formOculto && (
           <form
             onSubmit={submitReclamo}
             className="absolute z-20 max-h-[78dvh] w-full overflow-y-auto rounded-2xl border bg-white p-4 shadow-xl left-3 right-3 bottom-3 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[430px]"
@@ -720,13 +738,26 @@ export default function MapaReclamos() {
                 <h2 className="text-lg font-bold text-slate-900">Nuevo reclamo</h2>
                 <p className="text-xs text-slate-500">Tocá el mapa, arrastrá el pin o buscá una dirección.</p>
               </div>
-              <button
+              <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  className="flex items-center gap-1.5 rounded-lg border border-rosales bg-rosales-light/50 px-3 py-1.5 text-xs font-bold text-rosales-dark hover:bg-rosales-light sm:hidden"
+                  onClick={() => setFormOculto(true)}
+                  title="Ocultar formulario y marcar el punto en el mapa"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+                  </svg>
+                  Marcar en el mapa
+                </button>
+                <button
                 type="button"
                 className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
                 onClick={() => setModo("view")}
               >
                 Cerrar
               </button>
+              </div>
             </div>
 
             <div aria-hidden="true" className="absolute -left-[9999px] top-0 h-0 w-0 overflow-hidden">

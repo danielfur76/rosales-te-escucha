@@ -15,7 +15,6 @@ const AZUL = "#3692BD";
 const MAGENTA = "#FF1379";
 const DARK = "#263238";
 const GRAY = "#5a6b75";
-const LIGHT = "#eef5fa";
 
 function ensure(space = 40) {
   if (doc.y + space > doc.page.height - doc.page.margins.bottom) doc.addPage();
@@ -31,7 +30,7 @@ function p(text, opts = {}) {
   doc.moveDown(opts.after || 0.45);
 }
 
-function bullet(text, bold) {
+function bullet(text) {
   ensure(18);
   const y = doc.y;
   doc.font("Helvetica").fontSize(10).fillColor(MAGENTA).text("•", M, y);
