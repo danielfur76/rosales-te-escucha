@@ -60,6 +60,18 @@ export default function MapaReclamos() {
   const [localidadFiltro, setLocalidadFiltro] = useState("");
   const [selected, setSelected] = useState<(Reclamo & { historial?: HistorialEstado[] }) | null>(null);
   const [modo, setModo] = useState<ModoMapa>("view");
+
+  useEffect(() => {
+    if (localStorage.getItem("rte_sin_bienvenida") !== "1") {
+      setMostrarBienvenida(true);
+    }
+  }, []);
+
+  const cerrarBienvenida = (crearReclamo = false) => {
+    if (noMostrarBienvenida) localStorage.setItem("rte_sin_bienvenida", "1");
+    setMostrarBienvenida(false);
+    if (crearReclamo) setModo("create");
+  };
   const [pending, setPending] = useState<{ lat: number; lon: number } | null>(null);
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
@@ -82,6 +94,8 @@ export default function MapaReclamos() {
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
   const [mostrarAyuda, setMostrarAyuda] = useState(false);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const [mostrarBienvenida, setMostrarBienvenida] = useState(false);
+  const [noMostrarBienvenida, setNoMostrarBienvenida] = useState(false);
   const [formOculto, setFormOculto] = useState(false);
   const [website, setWebsite] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -1148,6 +1162,73 @@ export default function MapaReclamos() {
               {!(selected.historial || []).length && <p className="text-sm text-slate-400">Sin historial</p>}
             </div>
           </aside>
+        )}
+
+        {mostrarBienvenida && (
+          <div
+            className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
+            onClick={() => cerrarBienvenida()}
+          >
+            <div
+              className="w-full max-w-md overflow-hidden rounded-2xl bg-white/95 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bg-rosales px-5 py-4 text-white">
+                <h2 className="text-xl font-bold">Bienvenido a Rosales Te Escucha</h2>
+                <p className="mt-0.5 text-sm text-white/85">Municipio de Coronel Rosales · Tu voz cuenta</p>
+              </div>
+              <div className="p-5">
+                <p className="mb-3 text-sm font-semibold text-slate-800">Con esta app podés:</p>
+                <ul className="space-y-2.5 text-sm text-slate-700">
+                  <li className="flex gap-2.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-rosales">
+                      <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
+                    </svg>
+                    <span><strong>Reportar problemas urbanos</strong> marcando el punto en el mapa: baches, luminarias, basura, animales sueltos y más.</span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-rosales">
+                      <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+                    </svg>
+                    <span><strong>Adherirte a reclamos</strong> de otros vecinos — cuanta más gente confirma un problema, más prioridad tiene.</span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="mt-0.5 h-4 w-4 shrink-0 text-rosales">
+                      <path d="M21 6h-7.59l3.29-3.29L16 2l-4 4-4-4-.71.71L10.59 6H3c-1.1 0-2 .89-2 2v12c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.11-.9-2-2-2zm0 14H3V8h18v12z" />
+                    </svg>
+                    <span><strong>Seguir tu reclamo</strong> con el código que te damos al publicar — desde “Mi reclamo”.</span>
+                  </li>
+                </ul>
+
+                <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg bg-rosales-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-rosales-accentDark"
+                    onClick={() => cerrarBienvenida(true)}
+                  >
+                    Hacer mi primer reclamo
+                  </button>
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg border border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                    onClick={() => cerrarBienvenida()}
+                  >
+                    Explorar el mapa
+                  </button>
+                </div>
+
+                <label className="mt-4 flex cursor-pointer items-center gap-2 text-xs text-slate-500">
+                  <input
+                    type="checkbox"
+                    checked={noMostrarBienvenida}
+                    onChange={(e) => setNoMostrarBienvenida(e.target.checked)}
+                    className="rounded"
+                  />
+                  No mostrar de nuevo
+                </label>
+              </div>
+            </div>
+          </div>
         )}
 
         {mostrarAyuda && (
