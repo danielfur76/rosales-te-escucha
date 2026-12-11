@@ -1175,7 +1175,7 @@ export default function MapaReclamos() {
             >
               <div className="bg-rosales px-5 py-4 text-white">
                 <h2 className="text-xl font-bold">Bienvenido a Rosales Te Escucha</h2>
-                <p className="mt-0.5 text-sm text-white/85">Municipio de Coronel Rosales · Tu voz cuenta</p>
+                <p className="mt-0.5 text-sm text-white/85">Tu voz cuenta</p>
               </div>
               <div className="p-5">
                 <p className="mb-3 text-sm font-semibold text-slate-800">Con esta app podés:</p>
