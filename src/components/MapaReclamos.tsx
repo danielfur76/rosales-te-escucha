@@ -101,7 +101,7 @@ export default function MapaReclamos() {
   const refUbicacion = useRef<HTMLDivElement>(null);
   const refCategoria = useRef<HTMLDivElement>(null);
   const refDetalles = useRef<HTMLLabelElement>(null);
-  const refPublicar = useRef<HTMLButtonElement>(null);
+  const refPublicar = useRef<HTMLDivElement>(null);
   const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }, volverAlForm?: boolean) => void>(() => {});
   const reverseGeoSeq = useRef(0);
 
@@ -387,6 +387,20 @@ export default function MapaReclamos() {
             : "Poné un título corto y contá qué pasa"
           : "Todo listo — publicá tu reclamo";
   const esEstacionamiento = categoriaSeleccionada?.nombre === "Estacionamiento indebido";
+
+  const chipPaso = (n: number) => (
+    <span
+      className={`mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full align-middle text-[10px] font-bold ${
+        n < pasoActual
+          ? "bg-green-500 text-white"
+          : n === pasoActual
+            ? "bg-rosales text-white"
+            : "bg-slate-300 text-slate-600"
+      }`}
+    >
+      {n < pasoActual ? "✓" : n}
+    </span>
+  );
 
   useEffect(() => {
     if (modo !== "create" || formOculto) return;
@@ -863,8 +877,8 @@ export default function MapaReclamos() {
               </label>
             </div>
 
-            <div ref={refUbicacion} className="mb-3 scroll-mt-32">
-              <p className="mb-1 text-sm font-medium text-slate-700">¿Dónde está el problema?</p>
+            <div ref={refUbicacion} className="mb-3 scroll-mt-40">
+              <p className="mb-1 text-sm font-medium text-slate-700">{chipPaso(1)}¿Dónde está el problema?</p>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
@@ -934,8 +948,8 @@ export default function MapaReclamos() {
               </div>
             </div>
 
-            <div ref={refCategoria} className="mb-3 scroll-mt-32">
-              <p className="mb-1 text-sm font-medium text-slate-700">Categoría del problema</p>
+            <div ref={refCategoria} className="mb-3 scroll-mt-40">
+              <p className="mb-1 text-sm font-medium text-slate-700">{chipPaso(2)}Categoría del problema</p>
               <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto rounded-lg border p-2">
                 {categorias.map((c) => {
                   const activo = categoriaId === String(c.id);
@@ -960,8 +974,8 @@ export default function MapaReclamos() {
             </div>
 
             {requiereSubtipo && (
-              <label ref={refDetalles} className="mb-3 block scroll-mt-32 text-sm font-medium text-slate-700">
-                Tipo de infracción
+              <label ref={refDetalles} className="mb-3 block scroll-mt-40 text-sm font-medium text-slate-700">
+                {chipPaso(3)}Tipo de infracción
                 <select
                   className="mt-1 w-full rounded-lg border px-3 py-2"
                   value={subtipo}
@@ -1008,8 +1022,8 @@ export default function MapaReclamos() {
               </label>
             </div>
 
-            <label ref={requiereSubtipo ? undefined : refDetalles} className="mb-3 block scroll-mt-32 text-sm font-medium text-slate-700">
-              Título
+            <label ref={requiereSubtipo ? undefined : refDetalles} className="mb-3 block scroll-mt-40 text-sm font-medium text-slate-700">
+              {chipPaso(3)}Título
               <input
                 className="mt-1 w-full rounded-lg border px-3 py-2"
                 value={titulo}
@@ -1142,14 +1156,16 @@ export default function MapaReclamos() {
               </div>
             )}
 
-            <button
-              ref={refPublicar}
-              type="submit"
-              disabled={enviando || !pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)}
-              className="w-full scroll-mt-32 rounded-lg bg-rosales px-4 py-2 text-sm font-bold text-white hover:bg-rosales-dark disabled:opacity-50"
-            >
-              {enviando ? "Verificando y guardando…" : "Publicar reclamo"}
-            </button>
+            <div ref={refPublicar} className="scroll-mt-40">
+              <p className="mb-1 text-sm font-medium text-slate-700">{chipPaso(4)}Publicar</p>
+              <button
+                type="submit"
+                disabled={enviando || !pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)}
+                className="w-full rounded-lg bg-rosales px-4 py-2 text-sm font-bold text-white hover:bg-rosales-dark disabled:opacity-50"
+              >
+                {enviando ? "Verificando y guardando…" : "Publicar reclamo"}
+              </button>
+            </div>
           </form>
         )}
 
