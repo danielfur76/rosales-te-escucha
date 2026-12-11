@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import type { Categoria, HistorialEstado, Localidad, Novedad, Reclamo } from "@/types";
 import { ESTADOS_RECLAMO } from "@/lib/catalogos";
@@ -18,6 +19,7 @@ interface Stats {
 }
 
 export default function AdminPage() {
+  const router = useRouter();
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [localidades, setLocalidades] = useState<Localidad[]>([]);
   const [reclamos, setReclamos] = useState<Reclamo[]>([]);
@@ -76,6 +78,10 @@ export default function AdminPage() {
       if (localidad) params.set("localidad", localidad);
       if (soloReiterados) params.set("reiterados", "1");
       const res = await fetch(`/api/v1/admin/reclamos?${params.toString()}`, { cache: "no-store" });
+      if (res.status === 401) {
+        router.push("/admin/login");
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudieron cargar los reclamos");
       setReclamos(data.reclamos || []);
@@ -212,6 +218,15 @@ export default function AdminPage() {
             <a className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=geojson${exportParams ? `&${exportParams}` : ""}`}>
               Exportar GeoJSON
             </a>
+            <button
+              className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+              onClick={async () => {
+                await fetch("/api/v1/login", { method: "DELETE" });
+                router.push("/");
+              }}
+            >
+              Salir
+            </button>
           </div>
         </div>
 

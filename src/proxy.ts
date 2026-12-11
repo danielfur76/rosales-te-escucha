@@ -1,31 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, adminToken } from "@/lib/adminAuth";
 
 export const config = {
   matcher: ["/admin", "/admin/:path*", "/api/v1/admin/:path*"],
 };
 
-function unauthorized() {
-  return new NextResponse("Se requiere autenticación de administrador", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="Denunciar Admin", charset="UTF-8"' },
-  });
-}
+export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  if (path === "/admin/login") return NextResponse.next();
 
-export function proxy(request: NextRequest) {
   const password = process.env.ADMIN_PASSWORD;
-  if (!password) return unauthorized();
+  const cookie = request.cookies.get(ADMIN_COOKIE)?.value;
+  const valid = password && cookie && cookie === (await adminToken(password));
 
-  const header = request.headers.get("authorization") || "";
-  if (!header.startsWith("Basic ")) return unauthorized();
+  if (valid) return NextResponse.next();
 
-  try {
-    const decoded = atob(header.slice(6));
-    const separator = decoded.indexOf(":");
-    const userPassword = separator >= 0 ? decoded.slice(separator + 1) : decoded;
-    if (userPassword !== password) return unauthorized();
-  } catch {
-    return unauthorized();
+  if (path.startsWith("/api/")) {
+    return NextResponse.json({ error: "Se requiere autenticación de administrador" }, { status: 401 });
   }
-
-  return NextResponse.next();
+  return NextResponse.redirect(new URL("/admin/login", request.url));
 }
