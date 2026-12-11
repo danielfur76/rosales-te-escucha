@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useRef, useState } from "react";
 import * as L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import "leaflet/dist/leaflet.css";
@@ -60,18 +60,6 @@ export default function MapaReclamos() {
   const [localidadFiltro, setLocalidadFiltro] = useState("");
   const [selected, setSelected] = useState<(Reclamo & { historial?: HistorialEstado[] }) | null>(null);
   const [modo, setModo] = useState<ModoMapa>("view");
-
-  useEffect(() => {
-    if (localStorage.getItem("rte_sin_bienvenida") !== "1") {
-      setMostrarBienvenida(true);
-    }
-  }, []);
-
-  const cerrarBienvenida = (crearReclamo = false) => {
-    if (noMostrarBienvenida) localStorage.setItem("rte_sin_bienvenida", "1");
-    setMostrarBienvenida(false);
-    if (crearReclamo) setModo("create");
-  };
   const [pending, setPending] = useState<{ lat: number; lon: number } | null>(null);
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
@@ -94,9 +82,18 @@ export default function MapaReclamos() {
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
   const [mostrarAyuda, setMostrarAyuda] = useState(false);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
-  const [mostrarBienvenida, setMostrarBienvenida] = useState(false);
+  const [mostrarBienvenida, setMostrarBienvenida] = useState(
+    () => typeof window !== "undefined" && localStorage.getItem("rte_sin_bienvenida") !== "1"
+  );
   const [noMostrarBienvenida, setNoMostrarBienvenida] = useState(false);
   const [formOculto, setFormOculto] = useState(false);
+  const [reclamoCreado, setReclamoCreado] = useState<{ id: string; codigo: string } | null>(null);
+
+  const cerrarBienvenida = (crearReclamo = false) => {
+    if (noMostrarBienvenida) localStorage.setItem("rte_sin_bienvenida", "1");
+    setMostrarBienvenida(false);
+    if (crearReclamo) setModo("create");
+  };
   const [website, setWebsite] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -371,6 +368,19 @@ export default function MapaReclamos() {
 
   const categoriaSeleccionada = categorias.find((c) => String(c.id) === categoriaId) || null;
   const requiereSubtipo = Boolean(categoriaSeleccionada?.subtipo_requerido);
+
+  const pasoActual = !pending ? 1 : !categoriaId ? 2 : titulo.trim().length < 5 || (requiereSubtipo && !subtipo) ? 3 : 4;
+  const PASOS = ["Ubicación", "Categoría", "Detalles", "Publicar"];
+  const hintPaso =
+    pasoActual === 1
+      ? "Marcá el punto en el mapa, usá tu GPS o buscá una dirección"
+      : pasoActual === 2
+        ? "Ahora elegí la categoría del problema"
+        : pasoActual === 3
+          ? requiereSubtipo && !subtipo
+            ? "Elegí el tipo de infracción"
+            : "Poné un título corto y contá qué pasa"
+          : "Todo listo — publicá tu reclamo";
   const esEstacionamiento = categoriaSeleccionada?.nombre === "Estacionamiento indebido";
 
   const agregarFotos = async (files: FileList | null) => {
@@ -485,10 +495,13 @@ export default function MapaReclamos() {
       setPending(null);
       setDuplicados([]);
       setModo("view");
-      setMensaje(`Reclamo ${data.reclamo?.codigo || ""} creado`);
       await cargarReclamos();
-      if (data.reclamo?.id) await abrirDetalle(data.reclamo.id);
-      if (permitirDuplicado) setMensaje("Reclamo creado aunque existían casos cercanos");
+      if (data.reclamo?.id) {
+        setReclamoCreado({ id: data.reclamo.id, codigo: data.reclamo.codigo });
+        await abrirDetalle(data.reclamo.id);
+      } else {
+        setMensaje("Reclamo creado");
+      }
     } catch (error) {
       setMensaje(error instanceof Error ? error.message : "No se pudo crear el reclamo");
     } finally {
@@ -797,6 +810,37 @@ export default function MapaReclamos() {
                 Cerrar
               </button>
               </div>
+            </div>
+
+            <div className="mb-3">
+              <div className="mb-2 flex items-center">
+                {PASOS.map((label, i) => {
+                  const n = i + 1;
+                  const done = n < pasoActual;
+                  return (
+                    <Fragment key={n}>
+                      <div
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          done
+                            ? "bg-rosales text-white"
+                            : n === pasoActual
+                              ? "bg-rosales text-white ring-4 ring-rosales/25"
+                              : "bg-slate-200 text-slate-500"
+                        }`}
+                        title={label}
+                      >
+                        {done ? "✓" : n}
+                      </div>
+                      {i < PASOS.length - 1 && (
+                        <div className={`h-0.5 flex-1 ${done ? "bg-rosales" : "bg-slate-200"}`} />
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </div>
+              <p className="text-xs font-semibold text-rosales-dark">
+                Paso {pasoActual} de 4 · {PASOS[pasoActual - 1]} — {hintPaso}
+              </p>
             </div>
 
             <div aria-hidden="true" className="absolute -left-[9999px] top-0 h-0 w-0 overflow-hidden">
@@ -1262,6 +1306,57 @@ export default function MapaReclamos() {
               <p className="mt-4 rounded-lg bg-rosales-light/40 p-3 text-xs text-slate-600">
                 Consejo: cuanta más gente se adhiera a un reclamo, más prioridad tiene para el municipio.
               </p>
+            </div>
+          </div>
+        )}
+
+        {reclamoCreado && (
+          <div
+            className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            onClick={() => setReclamoCreado(null)}
+          >
+            <div
+              className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-8 w-8 text-emerald-600">
+                  <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+                </svg>
+              </div>
+              <h2 className="text-lg font-bold text-slate-900">¡Reclamo publicado!</h2>
+              <div className="my-3 flex items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-3">
+                <span className="text-2xl font-bold tracking-wide text-rosales">{reclamoCreado.codigo}</span>
+                <button
+                  type="button"
+                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(reclamoCreado.codigo);
+                    setMensaje("Código copiado");
+                  }}
+                  title="Copiar código"
+                >
+                  Copiar
+                </button>
+              </div>
+              <p className="text-sm text-slate-600">
+                Guardá este número — con él podés seguir los avances desde <strong>“Mi reclamo”</strong>.
+              </p>
+              <div className="mt-4 flex gap-2">
+                <a
+                  href={`/seguimiento?codigo=${encodeURIComponent(reclamoCreado.codigo)}`}
+                  className="flex-1 rounded-lg bg-rosales px-4 py-2.5 text-sm font-bold text-white hover:bg-rosales-dark"
+                >
+                  Seguir mi reclamo
+                </a>
+                <button
+                  type="button"
+                  className="flex-1 rounded-lg border border-slate-300 bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                  onClick={() => setReclamoCreado(null)}
+                >
+                  Ver en el mapa
+                </button>
+              </div>
             </div>
           </div>
         )}
