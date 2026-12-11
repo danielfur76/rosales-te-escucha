@@ -11,8 +11,6 @@ function displayName(properties: Record<string, unknown>) {
     properties.street,
     properties.district,
     properties.city,
-    properties.state,
-    properties.country,
   ]
     .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
     .map((v) => v.trim());
@@ -61,7 +59,18 @@ async function fetchNominatim(q: string): Promise<ResultadoGeocodificacion[]> {
         const addr = item.address || {};
         const barrio = [addr.neighbourhood, addr.suburb, addr.city_district, addr.quarter, addr.residential]
           .find((v): v is string => typeof v === "string" && v.trim().length > 0) || null;
-        return { display_name: item.display_name, lat, lon, barrio };
+        const partes = item.display_name
+          .split(",")
+          .map((s) => s.trim())
+          .filter(
+            (s) =>
+              s.length > 0 &&
+              !/partido de coronel/i.test(s) &&
+              !/^(provincia de )?buenos aires$/i.test(s) &&
+              !/^argentina$/i.test(s) &&
+              !/^b?\d{4,8}$/i.test(s)
+          );
+        return { display_name: partes.slice(0, 3).join(", ") || item.display_name, lat, lon, barrio };
       })
       .filter((resultado): resultado is ResultadoGeocodificacion => resultado !== null)
       .slice(0, 5);
@@ -199,7 +208,10 @@ export async function GET(request: NextRequest) {
       console.warn("Nominatim falló, probando Photon:", nominatimError);
       resultados = await fetchPhoton(q);
     }
-    resultados = resultados.filter((r) => puntoEnPoligono(r.lat, r.lon)).slice(0, 5);
+    resultados = resultados
+      .filter((r) => puntoEnPoligono(r.lat, r.lon))
+      .filter((r, i, arr) => arr.findIndex((x) => x.display_name === r.display_name) === i)
+      .slice(0, 5);
     if (resultados.length) {
       try {
         const values = resultados
