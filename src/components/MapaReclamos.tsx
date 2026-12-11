@@ -383,19 +383,26 @@ export default function MapaReclamos() {
 
   const verificarDuplicados = async () => {
     if (!pending || !categoriaId) return [];
-    const res = await fetch("/api/v1/reclamos/verificar-cercanos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        lat: pending.lat,
-        lon: pending.lon,
-        categoria_id: Number(categoriaId),
-        subtipo: subtipo || null,
-        radio: 40,
-      }),
-    });
-    const data = await res.json();
-    return res.ok ? data.reclamos || [] : [];
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch("/api/v1/reclamos/verificar-cercanos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lat: pending.lat,
+          lon: pending.lon,
+          categoria_id: Number(categoriaId),
+          subtipo: subtipo || null,
+          radio: 40,
+        }),
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      return res.ok ? data.reclamos || [] : [];
+    } finally {
+      clearTimeout(timeout);
+    }
   };
 
   const crearReclamo = async (permitirDuplicado: boolean) => {
@@ -491,29 +498,47 @@ export default function MapaReclamos() {
         return;
       }
       await crearReclamo(cercanos.length > 0);
-    } catch {
-      setMensaje("No se pudo verificar duplicados");
+    } catch (error) {
+      const abortado = error instanceof Error && error.name === "AbortError";
+      setMensaje(abortado ? "La verificación tardó demasiado, intentá de nuevo" : "No se pudo verificar duplicados");
       setEnviando(false);
     }
   };
 
   const adherirseA = async (reclamo: Reclamo) => {
     setAdheriendo(true);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
       const res = await fetch(`/api/v1/reclamos/${reclamo.id}/adhesion`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_id: getSessionId() }),
+        signal: controller.signal,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo adherir");
-      setMensaje(data.ya_adhirio ? "Ya habías confirmado este reclamo" : "Adhesión registrada");
+      setTitulo("");
+      setDescripcion("");
+      setCategoriaId("");
+      setSubtipo("");
+      setLocalidadId("");
+      setBarrio("");
+      setDireccion("");
+      setFotos([]);
+      setBusqueda("");
+      setPending(null);
       setDuplicados([]);
+      setModo("view");
+      setMensaje(data.ya_adhirio ? "Ya habías confirmado este reclamo" : "Adhesión registrada");
       if (selected?.id === reclamo.id) setSelected(data.reclamo);
       await cargarReclamos();
+      await abrirDetalle(reclamo.id);
     } catch (error) {
-      setMensaje(error instanceof Error ? error.message : "No se pudo adherir");
+      const abortado = error instanceof Error && error.name === "AbortError";
+      setMensaje(abortado ? "La operación tardó demasiado, probá de nuevo" : error instanceof Error ? error.message : "No se pudo adherir");
     } finally {
+      clearTimeout(timeout);
       setAdheriendo(false);
     }
   };
@@ -1016,7 +1041,7 @@ export default function MapaReclamos() {
                     disabled={adheriendo}
                     onClick={() => adherirseA(duplicados[0])}
                   >
-                    Adherirme al existente
+                    {adheriendo ? "Adhiriendo…" : "Adherirme al existente"}
                   </button>
                   <button
                     type="button"
