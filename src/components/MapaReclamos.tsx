@@ -630,7 +630,7 @@ export default function MapaReclamos() {
       <header className="z-20 flex flex-wrap items-center gap-3 border-b border-rosales-dark bg-rosales px-4 py-3 text-white shadow-sm">
         <div className="min-w-0">
           <h1 className="truncate text-lg font-bold">Rosales Te Escucha</h1>
-          <p className="truncate text-xs text-white/80">Municipio de Coronel Rosales · Participación ciudadana</p>
+          <p className="truncate text-xs text-white/80">Participación ciudadana</p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <select
