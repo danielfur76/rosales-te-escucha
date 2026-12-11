@@ -98,6 +98,10 @@ export default function MapaReclamos() {
   const [website, setWebsite] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const refUbicacion = useRef<HTMLDivElement>(null);
+  const refCategoria = useRef<HTMLDivElement>(null);
+  const refDetalles = useRef<HTMLLabelElement>(null);
+  const refPublicar = useRef<HTMLButtonElement>(null);
   const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }, volverAlForm?: boolean) => void>(() => {});
   const reverseGeoSeq = useRef(0);
 
@@ -383,6 +387,16 @@ export default function MapaReclamos() {
             : "Poné un título corto y contá qué pasa"
           : "Todo listo — publicá tu reclamo";
   const esEstacionamiento = categoriaSeleccionada?.nombre === "Estacionamiento indebido";
+
+  useEffect(() => {
+    if (modo !== "create" || formOculto) return;
+    const target =
+      pasoActual === 1 ? refUbicacion
+        : pasoActual === 2 ? refCategoria
+          : pasoActual === 3 ? refDetalles
+            : refPublicar;
+    target.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [pasoActual, modo, formOculto]);
 
   const agregarFotos = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -788,49 +802,51 @@ export default function MapaReclamos() {
             onSubmit={submitReclamo}
             className="absolute z-20 max-h-[78dvh] w-full overflow-y-auto rounded-2xl border bg-white p-4 shadow-xl left-3 right-3 bottom-3 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[430px]"
           >
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Nuevo reclamo</h2>
-                <p className="text-xs text-slate-500">Tocá el mapa, arrastrá el pin o buscá una dirección.</p>
+            <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 bg-white px-4 pt-4">
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Nuevo reclamo</h2>
+                  <p className="text-xs text-slate-500">Tocá el mapa, arrastrá el pin o buscá una dirección.</p>
+                </div>
+                <button
+                  type="button"
+                  className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                  onClick={() => setModo("view")}
+                >
+                  Cerrar
+                </button>
               </div>
-              <button
-                type="button"
-                className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
-                onClick={() => setModo("view")}
-              >
-                Cerrar
-              </button>
-            </div>
 
-            <div className="mb-3">
-              <div className="mb-2 flex items-center">
-                {PASOS.map((label, i) => {
-                  const n = i + 1;
-                  const done = n < pasoActual;
-                  return (
-                    <Fragment key={n}>
-                      <div
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                          done
-                            ? "bg-rosales text-white"
-                            : n === pasoActual
-                              ? "bg-rosales text-white ring-4 ring-rosales/25"
-                              : "bg-slate-200 text-slate-500"
-                        }`}
-                        title={label}
-                      >
-                        {done ? "✓" : n}
-                      </div>
-                      {i < PASOS.length - 1 && (
-                        <div className={`h-0.5 flex-1 ${done ? "bg-rosales" : "bg-slate-200"}`} />
-                      )}
-                    </Fragment>
-                  );
-                })}
+              <div className="mb-2">
+                <div className="mb-2 flex items-center">
+                  {PASOS.map((label, i) => {
+                    const n = i + 1;
+                    const done = n < pasoActual;
+                    return (
+                      <Fragment key={n}>
+                        <div
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                            done
+                              ? "bg-green-500 text-white"
+                              : n === pasoActual
+                                ? "bg-rosales text-white ring-4 ring-rosales/25"
+                                : "bg-slate-200 text-slate-500"
+                          }`}
+                          title={label}
+                        >
+                          {done ? "✓" : n}
+                        </div>
+                        {i < PASOS.length - 1 && (
+                          <div className={`h-0.5 flex-1 ${done ? "bg-green-500" : "bg-slate-200"}`} />
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </div>
+                <p className="text-xs font-semibold text-rosales-dark">
+                  Paso {pasoActual} de 4 · {PASOS[pasoActual - 1]} — {hintPaso}
+                </p>
               </div>
-              <p className="text-xs font-semibold text-rosales-dark">
-                Paso {pasoActual} de 4 · {PASOS[pasoActual - 1]} — {hintPaso}
-              </p>
             </div>
 
             <div aria-hidden="true" className="absolute -left-[9999px] top-0 h-0 w-0 overflow-hidden">
@@ -847,7 +863,7 @@ export default function MapaReclamos() {
               </label>
             </div>
 
-            <div className="mb-3">
+            <div ref={refUbicacion} className="mb-3 scroll-mt-32">
               <p className="mb-1 text-sm font-medium text-slate-700">¿Dónde está el problema?</p>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
@@ -918,7 +934,7 @@ export default function MapaReclamos() {
               </div>
             </div>
 
-            <div className="mb-3">
+            <div ref={refCategoria} className="mb-3 scroll-mt-32">
               <p className="mb-1 text-sm font-medium text-slate-700">Categoría del problema</p>
               <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto rounded-lg border p-2">
                 {categorias.map((c) => {
@@ -944,7 +960,7 @@ export default function MapaReclamos() {
             </div>
 
             {requiereSubtipo && (
-              <label className="mb-3 block text-sm font-medium text-slate-700">
+              <label ref={refDetalles} className="mb-3 block scroll-mt-32 text-sm font-medium text-slate-700">
                 Tipo de infracción
                 <select
                   className="mt-1 w-full rounded-lg border px-3 py-2"
@@ -992,7 +1008,7 @@ export default function MapaReclamos() {
               </label>
             </div>
 
-            <label className="mb-3 block text-sm font-medium text-slate-700">
+            <label ref={requiereSubtipo ? undefined : refDetalles} className="mb-3 block scroll-mt-32 text-sm font-medium text-slate-700">
               Título
               <input
                 className="mt-1 w-full rounded-lg border px-3 py-2"
@@ -1127,9 +1143,10 @@ export default function MapaReclamos() {
             )}
 
             <button
+              ref={refPublicar}
               type="submit"
               disabled={enviando || !pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)}
-              className="w-full rounded-lg bg-rosales px-4 py-2 text-sm font-bold text-white hover:bg-rosales-dark disabled:opacity-50"
+              className="w-full scroll-mt-32 rounded-lg bg-rosales px-4 py-2 text-sm font-bold text-white hover:bg-rosales-dark disabled:opacity-50"
             >
               {enviando ? "Verificando y guardando…" : "Publicar reclamo"}
             </button>
