@@ -251,24 +251,24 @@ export default function AdminPage() {
 
         <div className="mb-4 grid gap-3 rounded-2xl border bg-white p-4 lg:grid-cols-[1fr_170px_200px_170px_auto]">
           <input
-            className="rounded-lg border px-3 py-2"
+            className="rounded-lg border bg-white px-3 py-2 text-slate-900"
             placeholder="Buscar código, título, descripción, dirección, barrio o subtipo"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          <select className="rounded-lg border px-3 py-2" value={estado} onChange={(e) => setEstado(e.target.value)}>
+          <select className="rounded-lg border bg-white px-3 py-2 text-slate-900" value={estado} onChange={(e) => setEstado(e.target.value)}>
             <option value="">Todos los estados</option>
             {ESTADOS_RECLAMO.map((e) => (
               <option key={e} value={e}>{estadoLabel(e)}</option>
             ))}
           </select>
-          <select className="rounded-lg border px-3 py-2" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+          <select className="rounded-lg border bg-white px-3 py-2 text-slate-900" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
             <option value="">Todas las categorías</option>
             {categorias.map((c) => (
               <option key={c.id} value={c.id}>{c.nombre}</option>
             ))}
           </select>
-          <select className="rounded-lg border px-3 py-2" value={localidad} onChange={(e) => setLocalidad(e.target.value)}>
+          <select className="rounded-lg border bg-white px-3 py-2 text-slate-900" value={localidad} onChange={(e) => setLocalidad(e.target.value)}>
             <option value="">Todas las localidades</option>
             {localidades.map((l) => (
               <option key={l.id} value={l.id}>{l.nombre}</option>
@@ -334,7 +334,7 @@ export default function AdminPage() {
                       <td className="px-4 py-3">
                         <div className="flex min-w-44 flex-col gap-2">
                           <select
-                            className="rounded-lg border px-2 py-1"
+                            className="rounded-lg border bg-white px-2 py-1 text-slate-900"
                             value={estadoActual}
                             onChange={(e) => setEstadosLocales((prev) => ({ ...prev, [r.id]: e.target.value }))}
                           >
@@ -435,7 +435,7 @@ export default function AdminPage() {
               <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Cambiar estado</p>
               <div className="flex gap-2">
                 <select
-                  className="flex-1 rounded-lg border px-2 py-2"
+                  className="flex-1 rounded-lg border bg-white px-2 py-2 text-slate-900"
                   value={estadosLocales[detalle.id] || detalle.estado}
                   onChange={(e) => setEstadosLocales((prev) => ({ ...prev, [detalle.id]: e.target.value }))}
                 >
@@ -471,7 +471,7 @@ export default function AdminPage() {
             <h3 className="mb-2 text-sm font-bold text-slate-800">Novedades internas</h3>
             <div className="mb-2 flex gap-2">
               <input
-                className="flex-1 rounded-lg border px-3 py-2 text-sm"
+                className="flex-1 rounded-lg border bg-white px-3 py-2 text-sm text-slate-900"
                 placeholder="Registrar respuesta o novedad…"
                 value={nuevaNovedad}
                 onChange={(e) => setNuevaNovedad(e.target.value)}

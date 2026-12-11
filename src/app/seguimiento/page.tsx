@@ -82,7 +82,7 @@ export default function SeguimientoPage() {
 
         <form onSubmit={submit} className="mb-5 flex gap-2">
           <input
-            className="flex-1 rounded-lg border px-3 py-2 uppercase"
+            className="flex-1 rounded-lg border bg-white px-3 py-2 uppercase text-slate-900"
             placeholder="REC-2026-00000"
             value={codigo}
             onChange={(e) => setCodigo(e.target.value)}

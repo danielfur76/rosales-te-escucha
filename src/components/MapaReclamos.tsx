@@ -897,7 +897,7 @@ export default function MapaReclamos() {
 
               {metodoUbicacion === "direccion" && (
                 <input
-                  className="mt-2 w-full rounded-lg border px-3 py-2"
+                  className="mt-2 w-full rounded-lg border bg-white px-3 py-2 text-slate-900"
                   value={busqueda}
                   onChange={(e) => actualizarBusqueda(e.target.value)}
                   placeholder="Ej: Av. San Martín y Roque Sáenz Peña"
