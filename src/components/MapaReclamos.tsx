@@ -87,6 +87,7 @@ export default function MapaReclamos() {
   );
   const [noMostrarBienvenida, setNoMostrarBienvenida] = useState(false);
   const [formOculto, setFormOculto] = useState(false);
+  const [metodoUbicacion, setMetodoUbicacion] = useState<"mapa" | "direccion" | "gps" | null>(null);
   const [reclamoCreado, setReclamoCreado] = useState<{ id: string; codigo: string } | null>(null);
 
   const cerrarBienvenida = (crearReclamo = false) => {
@@ -429,7 +430,7 @@ export default function MapaReclamos() {
     }
   };
 
-  const crearReclamo = async (permitirDuplicado: boolean) => {
+  const crearReclamo = async () => {
     if (!pending || !categoriaId || titulo.trim().length < 5) return;
     if (requiereSubtipo && !subtipo) return;
     setEnviando(true);
@@ -492,6 +493,7 @@ export default function MapaReclamos() {
       setDireccion("");
       setFotos([]);
       setBusqueda("");
+      setMetodoUbicacion(null);
       setPending(null);
       setDuplicados([]);
       setModo("view");
@@ -524,7 +526,7 @@ export default function MapaReclamos() {
         setEnviando(false);
         return;
       }
-      await crearReclamo(cercanos.length > 0);
+      await crearReclamo();
     } catch (error) {
       const abortado = error instanceof Error && error.name === "AbortError";
       setMensaje(abortado ? "La verificación tardó demasiado, intentá de nuevo" : "No se pudo verificar duplicados");
@@ -554,6 +556,7 @@ export default function MapaReclamos() {
       setDireccion("");
       setFotos([]);
       setBusqueda("");
+      setMetodoUbicacion(null);
       setPending(null);
       setDuplicados([]);
       setModo("view");
@@ -790,26 +793,13 @@ export default function MapaReclamos() {
                 <h2 className="text-lg font-bold text-slate-900">Nuevo reclamo</h2>
                 <p className="text-xs text-slate-500">Tocá el mapa, arrastrá el pin o buscá una dirección.</p>
               </div>
-              <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row">
-                <button
-                  type="button"
-                  className="flex items-center gap-1.5 rounded-lg border border-rosales bg-rosales-light/50 px-3 py-1.5 text-xs font-bold text-rosales-dark hover:bg-rosales-light sm:hidden"
-                  onClick={() => setFormOculto(true)}
-                  title="Ocultar formulario y marcar el punto en el mapa"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
-                    <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-                  </svg>
-                  Marcar en el mapa
-                </button>
-                <button
+              <button
                 type="button"
                 className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
                 onClick={() => setModo("view")}
               >
                 Cerrar
               </button>
-              </div>
             </div>
 
             <div className="mb-3">
@@ -857,50 +847,74 @@ export default function MapaReclamos() {
               </label>
             </div>
 
-            <label className="mb-3 block text-sm font-medium text-slate-700">
-              Buscar calle o lugar
-              <input
-                className="mt-1 w-full rounded-lg border px-3 py-2"
-                value={busqueda}
-                onChange={(e) => actualizarBusqueda(e.target.value)}
-                placeholder="Ej: Av. San Martín y Roque Sáenz Peña"
-              />
-            </label>
-            {buscandoGeo && (
-              <p className="mb-3 rounded-lg border bg-white px-3 py-2 text-sm text-slate-500">
-                Buscando…
-              </p>
-            )}
-            {!buscandoGeo && geoConsultado && resultadosGeo.length === 0 && (
-              <p className="mb-3 rounded-lg border bg-white px-3 py-2 text-sm text-slate-500">
-                Sin resultados — podés marcar el punto directamente en el mapa
-              </p>
-            )}
-            {resultadosGeo.length > 0 && (
-              <div className="mb-3 max-h-36 overflow-y-auto rounded-lg border bg-white">
-                {resultadosGeo.map((r, i) => (
+            <div className="mb-3">
+              <p className="mb-1 text-sm font-medium text-slate-700">¿Dónde está el problema?</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { key: "mapa", label: "En el mapa", icono: "M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" },
+                    { key: "direccion", label: "Dirección", icono: "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" },
+                    { key: "gps", label: "Mi GPS", icono: "M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm8.94 3c-.46-4.17-3.77-7.48-7.94-7.94V1h-2v2.06C6.83 3.52 3.52 6.83 3.06 11H1v2h2.06c.46 4.17 3.77 7.48 7.94 7.94V23h2v-2.06c4.17-.46 7.48-3.77 7.94-7.94H23v-2h-2.06zM12 19c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z" },
+                  ] as const
+                ).map((m) => (
                   <button
-                    key={`${r.lat}-${r.lon}-${i}`}
+                    key={m.key}
                     type="button"
-                    className="block w-full border-b px-3 py-2 text-left text-sm text-slate-900 last:border-b-0 hover:bg-slate-50"
-                    onClick={() => seleccionarResultado(r)}
+                    className={`flex flex-col items-center gap-1 rounded-lg border px-2 py-2.5 transition ${
+                      metodoUbicacion === m.key
+                        ? "border-rosales bg-rosales-light/50 text-rosales-dark"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-rosales/40"
+                    }`}
+                    onClick={() => {
+                      setMetodoUbicacion(m.key);
+                      if (m.key === "mapa") setFormOculto(true);
+                      if (m.key === "gps") centrarEnUbicacion();
+                    }}
                   >
-                    {r.display_name}
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                      <path d={m.icono} />
+                    </svg>
+                    <span className="text-[11px] font-semibold">{m.label}</span>
                   </button>
                 ))}
               </div>
-            )}
 
-            <div className="mb-3 flex gap-2">
-              <button
-                type="button"
-                className="flex-1 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
-                onClick={centrarEnUbicacion}
-              >
-                Usar mi GPS
-              </button>
-              <div className="flex-1 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm text-slate-600">
-                {pending ? `${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}` : "Sin ubicación"}
+              {metodoUbicacion === "direccion" && (
+                <input
+                  className="mt-2 w-full rounded-lg border px-3 py-2"
+                  value={busqueda}
+                  onChange={(e) => actualizarBusqueda(e.target.value)}
+                  placeholder="Ej: Av. San Martín y Roque Sáenz Peña"
+                  autoFocus
+                />
+              )}
+              {metodoUbicacion === "direccion" && buscandoGeo && (
+                <p className="mt-2 rounded-lg border bg-white px-3 py-2 text-sm text-slate-500">
+                  Buscando…
+                </p>
+              )}
+              {metodoUbicacion === "direccion" && !buscandoGeo && geoConsultado && resultadosGeo.length === 0 && (
+                <p className="mt-2 rounded-lg border bg-white px-3 py-2 text-sm text-slate-500">
+                  Sin resultados — probá con el nombre del barrio o marcá el punto en el mapa
+                </p>
+              )}
+              {metodoUbicacion === "direccion" && resultadosGeo.length > 0 && (
+                <div className="mt-2 max-h-36 overflow-y-auto rounded-lg border bg-white">
+                  {resultadosGeo.map((r, i) => (
+                    <button
+                      key={`${r.lat}-${r.lon}-${i}`}
+                      type="button"
+                      className="block w-full border-b px-3 py-2 text-left text-sm text-slate-900 last:border-b-0 hover:bg-slate-50"
+                      onClick={() => seleccionarResultado(r)}
+                    >
+                      {r.display_name}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm text-slate-600">
+                {pending ? `${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}` : "Sin ubicación marcada"}
               </div>
             </div>
 
@@ -1104,7 +1118,7 @@ export default function MapaReclamos() {
                   <button
                     type="button"
                     className="flex-1 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
-                    onClick={() => crearReclamo(true)}
+                    onClick={() => crearReclamo()}
                   >
                     Crear de todos modos
                   </button>
