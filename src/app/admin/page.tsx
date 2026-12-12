@@ -9,6 +9,7 @@ import { ESTADOS_RECLAMO } from "@/lib/catalogos";
 import { estadoClase, estadoLabel, formatDate, prioridadClase, prioridadLabel } from "@/lib/client";
 
 const MapaSinSSR = dynamic(() => import("@/components/AdminMapa"), { ssr: false });
+const CatalogosSinSSR = dynamic(() => import("@/components/AdminCatalogos"), { ssr: false });
 
 interface Stats {
   por_estado: { estado: string; total: number }[];
@@ -39,25 +40,27 @@ export default function AdminPage() {
   const [novedades, setNovedades] = useState<Novedad[]>([]);
   const [nuevaNovedad, setNuevaNovedad] = useState("");
   const [guardandoNovedad, setGuardandoNovedad] = useState(false);
+  const [vista, setVista] = useState<"reclamos" | "catalogos">("reclamos");
+
+  const cargarCatalogos = useCallback(async () => {
+    try {
+      const [resCat, resLoc] = await Promise.all([
+        fetch("/api/v1/categorias", { cache: "no-store" }),
+        fetch("/api/v1/localidades", { cache: "no-store" }),
+      ]);
+      const dataCat = await resCat.json();
+      const dataLoc = await resLoc.json();
+      if (resCat.ok) setCategorias(dataCat.categorias || []);
+      if (resLoc.ok) setLocalidades(dataLoc.localidades || []);
+    } catch {
+      // Los catálogos de filtros son complementarios; no bloquean la vista.
+    }
+  }, []);
 
   useEffect(() => {
-    let activo = true;
-    fetch("/api/v1/categorias", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        if (activo) setCategorias(data.categorias || []);
-      })
-      .catch(() => {});
-    fetch("/api/v1/localidades", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        if (activo) setLocalidades(data.localidades || []);
-      })
-      .catch(() => {});
-    return () => {
-      activo = false;
-    };
-  }, []);
+    const timeout = window.setTimeout(cargarCatalogos, 0);
+    return () => window.clearTimeout(timeout);
+  }, [cargarCatalogos]);
 
   const cargarStats = useCallback(async () => {
     try {
@@ -230,7 +233,23 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {cards.length > 0 && (
+        <div className="mb-4 inline-flex rounded-lg border bg-white p-1">
+          {(["reclamos", "catalogos"] as const).map((v) => (
+            <button
+              key={v}
+              className={`rounded-md px-4 py-1.5 text-sm font-semibold ${
+                vista === v ? "bg-rosales text-white" : "text-slate-600 hover:bg-slate-100"
+              }`}
+              onClick={() => setVista(v)}
+            >
+              {v === "reclamos" ? "Reclamos" : "Catálogos"}
+            </button>
+          ))}
+        </div>
+
+        {vista === "catalogos" && <CatalogosSinSSR onCambio={cargarCatalogos} />}
+
+        {vista === "reclamos" && cards.length > 0 && (
           <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {cards.map((c) => (
               <div key={c.label} className="rounded-2xl border bg-white p-4">
@@ -242,13 +261,15 @@ export default function AdminPage() {
           </div>
         )}
 
-        {mostrarMapa && (
+        {vista === "reclamos" && mostrarMapa && (
           <div className="mb-4">
             <MapaSinSSR reclamos={reclamos} />
             <p className="mt-1 text-xs text-slate-500">Colores por estado: {ESTADOS_RECLAMO.map((e) => estadoLabel(e)).join(" · ")}</p>
           </div>
         )}
 
+        {vista === "reclamos" && (
+        <>
         <div className="mb-4 grid gap-3 rounded-2xl border bg-white p-4 lg:grid-cols-[1fr_170px_200px_170px_auto]">
           <input
             className="rounded-lg border bg-white px-3 py-2 text-slate-900"
@@ -374,6 +395,8 @@ export default function AdminPage() {
           </div>
           {cargando && <div className="p-4 text-center text-sm text-slate-500">Cargando…</div>}
         </div>
+        </>
+        )}
       </div>
 
       {detalle && (
