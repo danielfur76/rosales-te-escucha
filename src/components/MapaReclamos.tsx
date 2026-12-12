@@ -64,7 +64,6 @@ export default function MapaReclamos() {
   const [cargando, setCargando] = useState(false);
   const [mensaje, setMensaje] = useState<string | null>(null);
 
-  const [titulo, setTitulo] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [categoriaId, setCategoriaId] = useState("");
   const [subtipo, setSubtipo] = useState("");
@@ -102,6 +101,7 @@ export default function MapaReclamos() {
   const refCategoria = useRef<HTMLDivElement>(null);
   const refDetalles = useRef<HTMLLabelElement>(null);
   const refPublicar = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }, volverAlForm?: boolean) => void>(() => {});
   const reverseGeoSeq = useRef(0);
 
@@ -374,7 +374,7 @@ export default function MapaReclamos() {
   const categoriaSeleccionada = categorias.find((c) => String(c.id) === categoriaId) || null;
   const requiereSubtipo = Boolean(categoriaSeleccionada?.subtipo_requerido);
 
-  const pasoActual = !pending ? 1 : !categoriaId ? 2 : titulo.trim().length < 5 || (requiereSubtipo && !subtipo) ? 3 : 4;
+  const pasoActual = !pending ? 1 : !categoriaId ? 2 : (requiereSubtipo && !subtipo) || descripcion.trim().length < 10 ? 3 : 4;
   const PASOS = ["Ubicación", "Categoría", "Detalles", "Publicar"];
   const hintPaso =
     pasoActual === 1
@@ -384,7 +384,7 @@ export default function MapaReclamos() {
         : pasoActual === 3
           ? requiereSubtipo && !subtipo
             ? "Elegí el tipo de infracción"
-            : "Poné un título corto y contá qué pasa"
+            : "Contanos qué pasa — cuantos más detalles, mejor"
           : "Todo listo — publicá tu reclamo";
   const esEstacionamiento = categoriaSeleccionada?.nombre === "Estacionamiento indebido";
 
@@ -459,7 +459,7 @@ export default function MapaReclamos() {
   };
 
   const crearReclamo = async () => {
-    if (!pending || !categoriaId || titulo.trim().length < 5) return;
+    if (!pending || !categoriaId || descripcion.trim().length < 10) return;
     if (requiereSubtipo && !subtipo) return;
     setEnviando(true);
     try {
@@ -495,8 +495,12 @@ export default function MapaReclamos() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           categoria_id: Number(categoriaId),
-          titulo,
-          descripcion,
+          titulo: (() => {
+            const base = subtipo || categorias.find((c) => String(c.id) === categoriaId)?.nombre || "Reclamo";
+            const loc = localidades.find((l) => String(l.id) === localidadId)?.nombre;
+            return `${base}${loc ? ` en ${loc}` : ""}`;
+          })(),
+          descripcion: descripcion.trim(),
           lat: pending.lat,
           lon: pending.lon,
           direccion: direccionFinal || null,
@@ -512,7 +516,6 @@ export default function MapaReclamos() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo crear el reclamo");
 
-      setTitulo("");
       setDescripcion("");
       setCategoriaId("");
       setSubtipo("");
@@ -541,8 +544,8 @@ export default function MapaReclamos() {
 
   const submitReclamo = async (event: FormEvent) => {
     event.preventDefault();
-    if (!pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)) {
-      setMensaje("Completá categoría, subtipo si corresponde, título y elegí una ubicación en el mapa");
+    if (!pending || !categoriaId || (requiereSubtipo && !subtipo) || descripcion.trim().length < 10) {
+      setMensaje("Completá categoría, subtipo si corresponde, descripción y elegí una ubicación en el mapa");
       return;
     }
 
@@ -575,7 +578,6 @@ export default function MapaReclamos() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo adherir");
-      setTitulo("");
       setDescripcion("");
       setCategoriaId("");
       setSubtipo("");
@@ -944,7 +946,7 @@ export default function MapaReclamos() {
               )}
 
               <div className="mt-2 rounded-lg bg-slate-100 px-3 py-2 text-center text-sm text-slate-600">
-                {pending ? `${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}` : "Sin ubicación marcada"}
+                {pending ? direccion || `${pending.lat.toFixed(5)}, ${pending.lon.toFixed(5)}` : "Sin ubicación marcada"}
               </div>
             </div>
 
@@ -1023,61 +1025,59 @@ export default function MapaReclamos() {
             </div>
 
             <label ref={requiereSubtipo ? undefined : refDetalles} className="mb-3 block scroll-mt-40 text-sm font-medium text-slate-700">
-              {chipPaso(3)}Título
-              <input
-                className="mt-1 w-full rounded-lg border px-3 py-2"
-                value={titulo}
-                onChange={(e) => setTitulo(e.target.value)}
-                minLength={5}
-                maxLength={140}
-                required
-                placeholder="Ej: Farola apagada"
-              />
-            </label>
-
-            <label className="mb-3 block text-sm font-medium text-slate-700">
-              Descripción
+              {chipPaso(3)}Describí el problema
+              <p className="mb-1 mt-1 text-xs font-normal text-slate-500">
+                Contanos qué pasa, desde cuándo y cualquier detalle útil (mínimo 10 letras)
+              </p>
               <textarea
-                className="mt-1 min-h-24 w-full rounded-lg border px-3 py-2"
+                className="mt-1 min-h-28 w-full rounded-lg border px-3 py-2"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
+                minLength={10}
                 maxLength={2000}
-                placeholder="Contá qué pasa y desde cuándo"
+                required
+                placeholder="Ej: La luminaria de la esquina está apagada hace una semana y la cuadra queda a oscuras de noche"
               />
             </label>
 
-            <label className="mb-3 block text-sm font-medium text-slate-700">
-              Dirección / referencia (opcional)
-              <input
-                className="mt-1 w-full rounded-lg border px-3 py-2"
-                value={direccion}
-                onChange={(e) => setDireccion(e.target.value)}
-                maxLength={300}
-              />
-            </label>
-
-            <label className="mb-3 block text-sm font-medium text-slate-700">
-              Fotografías (opcional, hasta 4, se comprimen a WebP)
-              <div className="mt-2 flex gap-2">
-                <input
-                  className="flex-1 rounded-lg border px-3 py-2 text-sm"
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(e) => {
-                    agregarFotos(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
+            <div className="mb-3">
+              <p className="mb-1 text-sm font-medium text-slate-700">
+                Fotos <span className="text-xs font-normal text-slate-500">(opcional, hasta 4)</span>
+              </p>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+                    <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" />
+                  </svg>
+                  Elegir archivo
+                </button>
+                <button
+                  type="button"
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
                   onClick={tomarFoto}
                 >
-                  📷 Tomar foto
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+                    <path d="M12 15.2c1.77 0 3.2-1.43 3.2-3.2s-1.43-3.2-3.2-3.2-3.2 1.43-3.2 3.2 1.43 3.2 3.2 3.2zM9 2L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z" />
+                  </svg>
+                  Sacar foto
                 </button>
               </div>
-            </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  agregarFotos(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </div>
             {mostrandoCamara && (
               <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <video
@@ -1160,7 +1160,7 @@ export default function MapaReclamos() {
               <p className="mb-1 text-sm font-medium text-slate-700">{chipPaso(4)}Publicar</p>
               <button
                 type="submit"
-                disabled={enviando || !pending || !categoriaId || titulo.trim().length < 5 || (requiereSubtipo && !subtipo)}
+                disabled={enviando || !pending || !categoriaId || (requiereSubtipo && !subtipo) || descripcion.trim().length < 10}
                 className="w-full rounded-lg bg-rosales px-4 py-2 text-sm font-bold text-white hover:bg-rosales-dark disabled:opacity-50"
               >
                 {enviando ? "Verificando y guardando…" : "Publicar reclamo"}
