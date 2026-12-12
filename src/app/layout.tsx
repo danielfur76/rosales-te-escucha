@@ -18,6 +18,14 @@ export const metadata: Metadata = {
   title: "Rosales Te Escucha - Participación ciudadana",
   description: "Reclamos ciudadanos geolocalizados para el distrito de Coronel Rosales",
   applicationName: "Rosales Te Escucha",
+  appleWebApp: {
+    capable: true,
+    title: "Rosales Te Escucha",
+    statusBarStyle: "default",
+  },
+  icons: {
+    apple: "/icon-192.png",
+  },
 };
 
 export const viewport: Viewport = {
