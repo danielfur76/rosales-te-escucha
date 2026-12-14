@@ -27,6 +27,15 @@ export async function notificarEstado(params: {
     ? `<p style="background:#f1f5f9;padding:12px 16px;border-radius:8px">${params.respuesta_publica}</p>`
     : "";
 
+  const encuestaHtml = params.estado === "resuelto"
+    ? `
+          <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:16px;margin-top:16px;text-align:center">
+            <p style="margin:0 0 4px;font-weight:600">¿Cómo fue la atención?</p>
+            <p style="margin:0 0 12px;color:#64748b;font-size:13px">Tu opinión ayuda a mejorar el servicio — son 10 segundos.</p>
+            <a href="${seguimientoUrl}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:600;padding:10px 24px;border-radius:8px">Calificanos con ★★★★★</a>
+          </div>`
+    : "";
+
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -41,6 +50,7 @@ export async function notificarEstado(params: {
             <p>Tu reclamo <strong>${params.titulo}</strong> (${params.codigo}) cambió de estado:</p>
             <p style="font-size:20px"><strong>${label}</strong></p>
             ${respuestaHtml}
+            ${encuestaHtml}
             <p>Podés seguir el avance en: <a href="${seguimientoUrl}">${seguimientoUrl}</a></p>
             <p style="color:#64748b;font-size:12px">Guardá tu código ${params.codigo} — con él consultás los avances cuando quieras.</p>
           </div>`,
