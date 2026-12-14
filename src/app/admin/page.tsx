@@ -148,8 +148,8 @@ export default function AdminPage() {
     if (nuevoEstado === reclamo.estado && !estadoForzado) return;
 
     let nota = notaForzada ?? null;
-    if (notaForzada === undefined) {
-      nota = window.prompt("Nota para el historial (obligatoria si es 'No corresponde')", "");
+    if (notaForzada === undefined && nuevoEstado === "no_corresponde") {
+      nota = window.prompt("Explicación para el vecino (obligatoria para 'No corresponde')", "");
       if (nota === null) return;
     }
     if (nuevoEstado === "no_corresponde" && !nota?.trim()) {
