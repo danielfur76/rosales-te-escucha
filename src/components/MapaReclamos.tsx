@@ -1215,6 +1215,13 @@ export default function MapaReclamos() {
               >
                 {enviando ? "Verificando y guardando…" : "Publicar reclamo"}
               </button>
+              <p className="mt-2 text-center text-xs text-slate-400">
+                Al publicar aceptás la{" "}
+                <a href="/privacidad" target="_blank" className="underline hover:text-slate-600">
+                  política de privacidad
+                </a>{" "}
+                — tu reclamo es público; tu email (si lo dejás) nunca se muestra.
+              </p>
             </div>
           </form>
         )}
