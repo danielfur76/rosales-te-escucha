@@ -79,6 +79,7 @@ h2("Bienvenida y ayuda");
 bullet("Flyer de bienvenida al abrir la app: explica en 3 puntos qué se puede hacer (reclamar, adherirse, seguir) con botones para empezar a reclamar o explorar el mapa. Opción 'No mostrar de nuevo' que se guarda en el dispositivo.");
 bullet("Botón '?' de ayuda permanente en el encabezado: tutorial en 7 pasos para hacer un reclamo.");
 bullet("Botón 'Filtros': panel flotante para filtrar el mapa por categoría y estado, con indicador cuando hay filtros activos.");
+bullet("Banner de instalación para iPhone: detecta Safari en iOS sin app instalada y guía al vecino (Compartir → 'Agregar a pantalla de inicio'), ya que iOS no muestra el aviso automático de instalación.");
 
 h2("Mapa de reclamos");
 bullet("Mapa interactivo (OpenStreetMap) con todos los reclamos del distrito visibles como puntos de colores según categoría.");
@@ -108,6 +109,7 @@ bullet("Categorías de problemas urbanos configurables desde el panel de adminis
 bullet("La categoría 'Estacionamiento indebido' pide el tipo de infracción (rampa, senda peatonal, ochava, frente a garaje, etc.) con el texto legal correspondiente.");
 bullet("Descripción del problema como campo principal: con ejemplo guía y mínimo de caracteres para asegurar reclamos con información útil.");
 bullet("Fotos: hasta 4 por reclamo con dos botones — 'Elegir archivo' o 'Sacar foto' con la cámara integrada. Se comprimen automáticamente a WebP antes de subir.");
+bullet("Email opcional: el vecino puede dejar su correo para recibir un aviso automático cada vez que su reclamo cambia de estado (incluye el código y el link directo al seguimiento).");
 
 h2("Duplicados y adhesiones");
 bullet("Al publicar, la app detecta reclamos cercanos similares y ofrece adherirse al existente en vez de crear uno duplicado; al adherirse se abre directamente la ficha de ese reclamo.");
@@ -118,6 +120,11 @@ h2("Seguimiento público");
 bullet("Al publicar, un panel de éxito muestra el código único (REC-AAAA-NNNN) en grande con botón para copiarlo y acceso directo a la página de seguimiento.");
 bullet("El vecino consulta el historial completo: recibido → en evaluación → derivado → en proceso → resuelto (o 'no corresponde' con la respuesta del municipio).");
 bullet("Respuesta pública del municipio visible en la ficha del reclamo.");
+bullet("Foto de resolución: cuando el municipio cierra el trabajo con evidencia fotográfica, el vecino la ve directamente en el seguimiento ('Así quedó resuelto').");
+bullet("Encuesta de satisfacción: al resolverse el reclamo, el vecino califica la atención de 1 a 5 estrellas con comentario opcional — métrica de calidad de respuesta.");
+
+h2("Transparencia pública");
+bullet("Página abierta /transparencia (sin login): totales históricos, recibidos y resueltos del mes, tiempo promedio de resolución, satisfacción vecina, categorías más reclamadas y reclamos por localidad. Rendición de cuentas permanente para cualquier vecino.");
 
 h2("Protección anti-spam");
 bullet("Máximo 5 reclamos por hora por dispositivo.");
@@ -129,29 +136,46 @@ h1("3. Para el municipio (panel administrativo)");
 p("Acceso en rosales-te-escucha.vercel.app/admin con página de login propia (contraseña configurable, sesión de 7 días, botón para cerrar sesión).", { color: GRAY });
 
 h2("Gestión de reclamos");
-bullet("Tabla completa con filtros: categoría, estado, localidad, búsqueda de texto y 'solo reiterados'.");
-bullet("Cambio de estado de cada reclamo con respuesta pública opcional para el vecino.");
-bullet("Panel de detalle lateral con toda la información: fotos ampliadas, historial de estados y adhesiones.");
+bullet("Tabla completa con filtros: categoría, estado, localidad, búsqueda de texto, 'solo reiterados' y 'solo vencidos'.");
+bullet("Cambio de estado de cada reclamo con respuesta pública opcional para el vecino. Al resolver se puede adjuntar una foto de resolución que queda visible en el seguimiento público.");
+bullet("Panel de detalle lateral con toda la información: fotos ampliadas, historial de estados, adhesiones, email del vecino si lo dejó, novedades internas y auditoría.");
 bullet("Novedades internas: comentarios de gestión que solo ve el equipo municipal (fechas, avances, observaciones).");
+bullet("SLA automático: los reclamos abiertos que superan 7 días sin resolver se marcan con badge rojo 'vencido' en la tabla, tienen filtro propio y contador en las estadísticas.");
+
+h2("Operadores por área y asignación");
+bullet("Operadores: personas del municipio con su área (Obras Públicas, Saneamiento, Tránsito, etc.) creadas desde el módulo Catálogos — alta, edición y activación/desactivación.");
+bullet("Selector '¿Quién está operando?' en el encabezado del panel: cada persona se identifica al entrar y su nombre queda asociado a todas sus acciones.");
+bullet("Asignación de reclamos: cada reclamo puede asignarse a un operador/área desde su detalle; la lista muestra a quién está asignado cada uno.");
+bullet("Auditoría automática: queda registrado quién hizo cada cambio de estado, asignación o fusión, visible al final del detalle de cada reclamo.");
+
+h2("Fusión de duplicados");
+bullet("Cuando dos reclamos reportan el mismo problema, se unen en uno principal: se traspasan adhesiones, fotos y novedades, y el duplicado queda cerrado con una referencia pública al código correcto para que su autor siga el avance.");
 
 h2("Módulo Catálogos");
 bullet("Gestión de categorías: crear nuevas con nombre y color, editarlas, marcar si piden subtipo, y activarlas o desactivarlas. Al desactivar, la categoría desaparece del formulario público sin perder sus reclamos históricos.");
 bullet("Gestión de localidades: crear, renombrar, activar o desactivar.");
+bullet("Gestión de operadores: crear personas con su área, editarlas y activarlas/desactivarlas.");
 bullet("Cada elemento muestra cuántos reclamos lo usan, para decidir con contexto.");
 
 h2("Mapa administrativo");
 bullet("Markers coloreados por estado del reclamo (recibido, en evaluación, derivado, en proceso, resuelto, no corresponde).");
-bullet("Mapa de calor: visualización de zonas donde se concentran los problemas — la herramienta clave para detectar áreas críticas y planificar cuadrillas. Los reclamos con más adhesiones pesan más en el mapa.");
+bullet("Mapa de calor filtrable por categoría: visualización de zonas donde se concentran los problemas (basura vs. baches vs. luminarias) — la herramienta clave para detectar áreas críticas y planificar cuadrillas. Los reclamos con más adhesiones pesan más en el mapa.");
 
 h2("Estadísticas en tiempo real");
-bullet("Reclamos por estado, totales resueltos y abiertos, suma de adhesiones vecinales.");
+bullet("Reclamos por estado, totales resueltos y abiertos, reclamos vencidos (SLA), suma de adhesiones vecinales.");
 bullet("Tiempo promedio y mediana de resolución en días — métrica de gestión.");
+bullet("Satisfacción vecina: promedio de estrellas y cantidad de valoraciones de la encuesta.");
 bullet("Reclamos por localidad y categoría más reportada.");
 bullet("Reiterados: reclamos que concentran adhesiones de varios vecinos.");
 
-h2("Exportación");
-bullet("Exportación a CSV (Excel) de reclamos filtrados.");
+h2("Reportes y documentación");
+bullet("Reporte mensual imprimible (/admin/reporte): recibidos, resueltos, tiempo promedio, por categoría y por localidad del mes elegido — listo para imprimir o guardar como PDF desde el navegador, ideal para rendición de cuentas.");
+bullet("Orden de trabajo imprimible: cada reclamo genera una orden para cuadrillas con código, categoría, dirección, descripción, fotos, localidad y adhesiones.");
+bullet("Exportación a CSV (Excel) de reclamos filtrados, con rango de fechas opcional (desde/hasta).");
 bullet("Exportación a GeoJSON para llevar a sistemas GIS o QGIS.");
+
+h2("Cartelera TV");
+bullet("Modo cartelera (/cartelera): pantalla oscura de grandes números que rota automáticamente cada 8 segundos — totales históricos, movimiento del mes, temas más reclamados, reclamos por zona y últimos reclamos con su estado. Pensada para una TV en el hall del municipio; se actualiza sola cada 60 segundos.");
 
 // ===== CICLO DE VIDA =====
 h1("4. Ciclo de vida de un reclamo");
@@ -159,9 +183,10 @@ p("1. El vecino elige cómo ubicar el problema: mapa, dirección buscada o GPS �
 p("2. Elige la categoría y describe el problema; la app arma el título sola → verifica duplicados cercanos.");
 p("3. Se publica con código REC-AAAA-NNNN → panel de éxito con el código listo para copiar y seguir.");
 p("4. Otros vecinos pueden adherirse → la prioridad sube automáticamente.");
-p("5. El municipio avanza el estado (evaluación → derivado → en proceso) con novedades internas.");
-p("6. Al resolverse, queda 'resuelto' — o 'no corresponde' con explicación pública.");
-p("7. El vecino consulta el seguimiento con el código o ve el estado en el mapa.");
+p("5. El municipio asigna el reclamo a un operador/área y avanza el estado (evaluación → derivado → en proceso) con novedades internas; cada acción queda en la auditoría.");
+p("6. Si el vecino dejó su email, le llega un aviso automático en cada cambio de estado.");
+p("7. Al resolverse puede adjuntarse foto del trabajo terminado — o queda 'no corresponde' con explicación pública.");
+p("8. El vecino consulta el seguimiento con el código (o por email), ve la foto de resolución y puede calificar la atención de 1 a 5 estrellas.");
 
 // ===== TECNOLOGÍA =====
 h1("5. Aspectos técnicos");
@@ -171,34 +196,28 @@ bullet("Compatible con modo oscuro del dispositivo: todos los campos de texto se
 bullet("Diseño con la identidad visual del Municipio de Coronel Rosales (azul institucional #3692BD, magenta #FF1379).");
 bullet("Base de datos PostgreSQL + PostGIS (búsquedas geográficas nativas: por zona visible, por proximidad).");
 bullet("Geocodificación con OpenStreetMap/Nominatim restringida al distrito.");
+bullet("Mapa optimizado: el listado de reclamos viaja liviano (sin descripciones ni fotos) — las fotos solo se descargan al abrir cada ficha, cuidando el consumo de datos del vecino.");
+bullet("Emails transaccionales con Resend (plan gratuito, hasta 100/día): avisos de cambio de estado al vecino. Configurable por variables de entorno — sin configurar, el resto de la app funciona igual.");
+bullet("Tolerante a la versión de la base: si una migración aún no se aplicó, cada módulo nuevo se desactiva solo sin romper el resto del sistema.");
 bullet("Sin costo de infraestructura: hosting Vercel + base Neon en planes gratuitos.");
 
 // ===== PRÓXIMAS MEJORAS =====
 h1("6. Mejoras propuestas (próximas etapas)");
 
 h2("Gestión interna del municipio");
-bullet("Usuarios por área municipal: cada área (Obras Públicas, Saneamiento, Tránsito, Espacios Verdes) tendría su propio usuario y vería solo los reclamos de sus categorías.");
-bullet("Asignación de reclamos: el coordinador asigna cada reclamo a un área o responsable, con auditoría de quién hizo cada cambio.");
-bullet("Alertas de reclamos vencidos (SLA): marcados automáticamente cuando superan X días sin avance, con tablero de 'reclamos vencidos'.");
+bullet("Login individual por operador: credenciales propias para cada persona en vez de la clave compartida + selector — con cada operador viendo solo los reclamos de su área.");
 bullet("Vista de tabla ordenable y acciones masivas: cambiar estado o asignar área a varios reclamos de una vez.");
 bullet("Notificación interna al responsable cuando entra un reclamo nuevo en su área o supera cierta cantidad de adhesiones.");
+bullet("SLA configurable por categoría: días de vencimiento distintos según el tipo de problema (hoy son 7 días para todos).");
 
-h2("Cerrar el ciclo con el vecino");
-bullet("Notificación por email al vecino cuando su reclamo cambia de estado.");
-bullet("Foto de resolución: la cuadrilla sube foto del trabajo terminado como evidencia pública.");
-bullet("Encuesta de satisfacción: al resolverse, el vecino califica de 1 a 5 estrellas — métrica de calidad de respuesta.");
-bullet("Fusión de duplicados: unir reclamos del mismo problema en uno principal con las adhesiones sumadas.");
-
-h2("Reportes y operación diaria");
-bullet("Reporte mensual exportable (PDF/Excel): recibidos, resueltos, tiempo promedio de respuesta — listo para rendición de cuentas.");
-bullet("Mapa de calor por categoría: filtrar el calor por tipo de problema (basura vs. baches vs. luminarias).");
-bullet("Orden de trabajo imprimible (PDF) para cuadrillas con foto, dirección y descripción del reclamo.");
+h2("Operación y reportes");
+bullet("Almacenamiento de fotos en Supabase Storage: con 3 variables de entorno las fotos dejan de ocupar espacio en la base de datos (el código ya está listo — solo falta configurar la cuenta gratuita).");
+bullet("Emails con dominio municipal propio: verificando el dominio en Resend los avisos salen desde avisos@rosales.gob.ar en vez del remitente genérico.");
+bullet("Adjuntar varias fotos de resolución y notas públicas de avance parcial (hoy solo hay respuesta al cerrar).");
 
 h2("Visibilidad y difusión");
-bullet("Dashboard público de transparencia: estadísticas del mes visibles para todos, sin login.");
-bullet("Modo cartelera: dashboard rotativo para pantallas del municipio o el hall de entrada.");
-bullet("Banner de instalación para iPhone: guía visible para agregar la app a la pantalla de inicio (iOS no muestra el aviso automático).");
-bullet("Polígonos exactos de barrios: si el municipio provee el GeoJSON oficial, la detección de barrio por punto sería exacta.");
+bullet("Polígonos exactos de barrios: si el municipio provee el GeoJSON oficial, la detección de barrio por punto sería exacta (hoy es aproximada por localidad).");
+bullet("App instalable destacada en la cartelera con QR para que el vecino se la lleve desde la pantalla del municipio.");
 
 // footer en cada página
 const pages = doc.bufferedPageRange();

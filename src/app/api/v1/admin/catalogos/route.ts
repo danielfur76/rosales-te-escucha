@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { columnasTabla, query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +11,11 @@ function errorDuplicado(error: unknown) {
 
 export async function GET() {
   try {
+    const colsCat = await columnasTabla("categorias");
     const [categorias, localidades, usuarios] = await Promise.all([
       query(
         `SELECT c.id, c.nombre, c.color, c.icono, c.activa, c.subtipo_requerido,
+                ${colsCat.has("localidades_excluidas") ? "c.localidades_excluidas" : "'{}'::int[] AS localidades_excluidas"},
                 (SELECT COUNT(*)::int FROM reclamos r WHERE r.categoria_id = c.id) AS reclamos_count
          FROM categorias c ORDER BY c.nombre ASC`
       ),
@@ -124,6 +126,16 @@ export async function PATCH(request: NextRequest) {
       if (body?.subtipo_requerido !== undefined) {
         params.push(body.subtipo_requerido === true);
         sets.push(`subtipo_requerido = $${params.length}`);
+      }
+      if (body?.localidades_excluidas !== undefined) {
+        if (!Array.isArray(body.localidades_excluidas) || body.localidades_excluidas.some((x: unknown) => !Number.isInteger(x))) {
+          return NextResponse.json({ error: "localidades_excluidas debe ser un arreglo de IDs" }, { status: 400 });
+        }
+        const colsCat = await columnasTabla("categorias");
+        if (colsCat.has("localidades_excluidas")) {
+          params.push(body.localidades_excluidas);
+          sets.push(`localidades_excluidas = $${params.length}`);
+        }
       }
     }
 

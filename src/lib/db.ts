@@ -35,21 +35,30 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
   return result.rows;
 }
 
-// Caché corta del esquema de `reclamos`/`usuarios`: permite que la app siga
-// funcionando aunque las migraciones nuevas aún no se hayan corrido.
-let columnasCache: { at: number; cols: Set<string> } | null = null;
+// Caché corta del esquema: permite que la app siga funcionando aunque las
+// migraciones nuevas aún no se hayan corrido en la base.
+const colsCache = new Map<string, { at: number; cols: Set<string> }>();
 let usuariosCache: { at: number; existe: boolean } | null = null;
 const CACHE_MS = 60_000;
 
-export async function columnasReclamos(): Promise<Set<string>> {
+export async function columnasTabla(
+  tabla: "reclamos" | "categorias" | "localidades" | "usuarios" | "adhesiones" | "novedades"
+): Promise<Set<string>> {
   const now = Date.now();
-  if (columnasCache && now - columnasCache.at < CACHE_MS) return columnasCache.cols;
+  const hit = colsCache.get(tabla);
+  if (hit && now - hit.at < CACHE_MS) return hit.cols;
   const rows = await query<{ column_name: string }>(
     `SELECT column_name FROM information_schema.columns
-     WHERE table_schema = 'public' AND table_name = 'reclamos'`
+     WHERE table_schema = 'public' AND table_name = $1`,
+    [tabla]
   );
-  columnasCache = { at: now, cols: new Set(rows.map((r) => r.column_name)) };
-  return columnasCache.cols;
+  const cols = new Set(rows.map((r) => r.column_name));
+  colsCache.set(tabla, { at: now, cols });
+  return cols;
+}
+
+export function columnasReclamos(): Promise<Set<string>> {
+  return columnasTabla("reclamos");
 }
 
 export async function existeTablaUsuarios(): Promise<boolean> {

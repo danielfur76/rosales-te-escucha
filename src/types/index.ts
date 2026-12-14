@@ -5,6 +5,7 @@ export interface Categoria {
   icono: string;
   activa: boolean;
   subtipo_requerido: boolean;
+  localidades_excluidas?: number[];
 }
 
 export interface Localidad {

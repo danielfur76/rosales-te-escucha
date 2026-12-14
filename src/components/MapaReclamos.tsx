@@ -310,6 +310,16 @@ export default function MapaReclamos() {
     };
   }, [busqueda, modo]);
 
+  const elegirLocalidad = (nuevo: string) => {
+    setLocalidadId(nuevo);
+    // Si la categoría elegida no aplica en la nueva localidad, se deselecciona
+    const cat = categorias.find((c) => String(c.id) === categoriaId);
+    if (cat && nuevo && cat.localidades_excluidas?.includes(Number(nuevo))) {
+      setCategoriaId("");
+      setSubtipo("");
+    }
+  };
+
   const seleccionarPunto = (point: { lat: number; lon: number }, volverAlForm = true) => {
     if (!puntoEnPoligono(point.lat, point.lon)) {
       setMensaje("El punto está fuera del Municipio de Coronel Rosales");
@@ -328,7 +338,7 @@ export default function MapaReclamos() {
         mejorId = loc.id;
       }
     }
-    if (mejorId !== null) setLocalidadId(String(mejorId));
+    if (mejorId !== null) elegirLocalidad(String(mejorId));
 
     reverseGeoSeq.current += 1;
     const seq = reverseGeoSeq.current;
@@ -971,16 +981,21 @@ export default function MapaReclamos() {
               <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto rounded-lg border p-2">
                 {categorias.map((c) => {
                   const activo = categoriaId === String(c.id);
+                  const excluida = !!(localidadId && c.localidades_excluidas?.includes(Number(localidadId)));
                   return (
                     <button
                       key={c.id}
                       type="button"
+                      disabled={excluida}
+                      title={excluida ? `No aplica en ${localidades.find((l) => String(l.id) === localidadId)?.nombre || "esta localidad"}` : undefined}
                       onClick={() => {
                         setCategoriaId(activo ? "" : String(c.id));
                         setSubtipo("");
                       }}
                       className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-xs font-medium ${
-                        activo ? "border-rosales bg-rosales-light text-rosales-dark" : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        excluida
+                          ? "cursor-not-allowed border-slate-100 text-slate-300 line-through"
+                          : activo ? "border-rosales bg-rosales-light text-rosales-dark" : "border-slate-200 text-slate-600 hover:bg-slate-50"
                       }`}
                     >
                       <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
@@ -989,6 +1004,11 @@ export default function MapaReclamos() {
                   );
                 })}
               </div>
+              {localidadId && categorias.some((c) => c.localidades_excluidas?.includes(Number(localidadId))) && (
+                <p className="mt-1 text-xs text-slate-400">
+                  Las categorías tachadas no aplican en {localidades.find((l) => String(l.id) === localidadId)?.nombre || "esta localidad"}.
+                </p>
+              )}
             </div>
 
             {requiereSubtipo && (
@@ -1020,7 +1040,7 @@ export default function MapaReclamos() {
                 <select
                   className="mt-1 w-full rounded-lg border px-3 py-2"
                   value={localidadId}
-                  onChange={(e) => setLocalidadId(e.target.value)}
+                  onChange={(e) => elegirLocalidad(e.target.value)}
                 >
                   <option value="">Seleccionar…</option>
                   {localidades.map((l) => (

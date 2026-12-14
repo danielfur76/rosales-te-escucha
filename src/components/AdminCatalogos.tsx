@@ -114,6 +114,7 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
             nombre: editCat.nombre,
             color: editCat.color,
             subtipo_requerido: editCat.subtipo_requerido,
+            localidades_excluidas: editCat.localidades_excluidas || [],
           }),
         }),
       "Categoría actualizada"
@@ -242,6 +243,29 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                   <button className={BTN_GHOST} onClick={() => setEditCat(null)}>
                     Cancelar
                   </button>
+                  <div className="mt-1 flex w-full flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span className="font-medium">No aplica en:</span>
+                    {localidades.filter((l) => l.activa).map((l) => {
+                      const excluida = (editCat.localidades_excluidas || []).includes(l.id);
+                      return (
+                        <label key={l.id} className="flex items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={excluida}
+                            onChange={(e) =>
+                              setEditCat({
+                                ...editCat,
+                                localidades_excluidas: e.target.checked
+                                  ? [...(editCat.localidades_excluidas || []), l.id]
+                                  : (editCat.localidades_excluidas || []).filter((x) => x !== l.id),
+                              })
+                            }
+                          />
+                          {l.nombre}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
                 <div key={c.id} className={`flex items-center gap-2 py-2 ${c.activa ? "" : "opacity-50"}`}>
@@ -254,6 +278,13 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                     {c.subtipo_requerido && (
                       <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
                         pide subtipo
+                      </span>
+                    )}
+                    {(c.localidades_excluidas || []).length > 0 && (
+                      <span className="ml-2 rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                        no aplica en: {(c.localidades_excluidas || [])
+                          .map((id) => localidades.find((l) => l.id === id)?.nombre || `#${id}`)
+                          .join(", ")}
                       </span>
                     )}
                     {!c.activa && (

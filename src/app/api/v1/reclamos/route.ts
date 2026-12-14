@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { columnasReclamos, query, withTransaction } from "@/lib/db";
+import { columnasReclamos, columnasTabla, query, withTransaction } from "@/lib/db";
 import { puntoEnPoligono } from "@/lib/catalogos";
 import {
   coordenadasValidas,
@@ -171,6 +171,19 @@ export async function POST(request: NextRequest) {
       );
       if (!categoria.rows.length) throw new Error("categoria_invalida");
 
+      // Categorías que no aplican en la localidad elegida (ej: cloacas en Pehuen Co)
+      if (localidad_id !== null) {
+        const colsCat = await columnasTabla("categorias");
+        if (colsCat.has("localidades_excluidas")) {
+          const excl = await client.query<{ ok: boolean }>(
+            `SELECT NOT ($2::int = ANY(COALESCE(localidades_excluidas, '{}'))) AS ok
+             FROM categorias WHERE id = $1`,
+            [categoria_id, localidad_id]
+          );
+          if (excl.rows.length && !excl.rows[0].ok) throw new Error("categoria_no_aplica_localidad");
+        }
+      }
+
       const subtipoFinal = subtipo?.trim() || null;
       if (categoria.rows[0].subtipo_requerido && !subtipoFinal) {
         throw new Error("subtipo_requerido");
@@ -256,6 +269,9 @@ export async function POST(request: NextRequest) {
     }
     if (message === "subtipo_requerido") {
       return NextResponse.json({ error: "Este reclamo requiere especificar el tipo de infracción" }, { status: 400 });
+    }
+    if (message === "categoria_no_aplica_localidad") {
+      return NextResponse.json({ error: "Esa categoría no aplica en la localidad del punto marcado" }, { status: 400 });
     }
     console.error("POST /api/v1/reclamos", error);
     return NextResponse.json({ error: "No se pudo crear el reclamo" }, { status: 500 });
