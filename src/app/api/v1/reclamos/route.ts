@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query, withTransaction } from "@/lib/db";
+import { columnasReclamos, query, withTransaction } from "@/lib/db";
 import { puntoEnPoligono } from "@/lib/catalogos";
 import {
   coordenadasValidas,
@@ -178,30 +178,37 @@ export async function POST(request: NextRequest) {
 
       const urlsFotos = [...new Set([foto_url, ...(fotos || [])].filter((u): u is string => typeof u === "string" && u.length > 0))];
 
+      const cols = await columnasReclamos();
+      const conEmail = cols.has("email");
+      const insertCols = conEmail
+        ? "categoria_id, titulo, descripcion, lat, lon, direccion, foto_url, localidad_id, barrio, subtipo, email, prioridad"
+        : "categoria_id, titulo, descripcion, lat, lon, direccion, foto_url, localidad_id, barrio, subtipo, prioridad";
+      const placeholders = conEmail
+        ? "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"
+        : "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)";
+      const params: unknown[] = [
+        categoria_id,
+        titulo.trim(),
+        descripcion.trim(),
+        lat,
+        lon,
+        direccion?.trim() || null,
+        urlsFotos[0] || null,
+        localidad_id,
+        barrio?.trim() || null,
+        subtipoFinal,
+      ];
+      if (conEmail) params.push(email?.trim().toLowerCase() || null);
+      params.push(prioridadPorAdhesiones(0));
+
       const inserted = await client.query<Reclamo>(
-        `INSERT INTO reclamos (
-          categoria_id, titulo, descripcion, lat, lon, direccion, foto_url,
-          localidad_id, barrio, subtipo, email, prioridad
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        `INSERT INTO reclamos (${insertCols}) VALUES ${placeholders}
         RETURNING
           id, codigo, categoria_id, titulo, descripcion, estado, prioridad,
           lat::float8 AS lat, lon::float8 AS lon, direccion, foto_url,
           adhesiones_count, localidad_id, barrio, subtipo, respuesta_publica,
           created_at, updated_at`,
-        [
-          categoria_id,
-          titulo.trim(),
-          descripcion.trim(),
-          lat,
-          lon,
-          direccion?.trim() || null,
-          urlsFotos[0] || null,
-          localidad_id,
-          barrio?.trim() || null,
-          subtipoFinal,
-          email?.trim().toLowerCase() || null,
-          prioridadPorAdhesiones(0),
-        ]
+        params
       );
 
       const nuevo = inserted.rows[0];

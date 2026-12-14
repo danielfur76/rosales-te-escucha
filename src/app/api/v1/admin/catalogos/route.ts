@@ -26,7 +26,7 @@ export async function GET() {
         `SELECT u.id, u.nombre, u.area, u.activo,
                 (SELECT COUNT(*)::int FROM reclamos r WHERE r.asignado_a = u.id) AS asignados_count
          FROM usuarios u ORDER BY u.nombre ASC`
-      ),
+      ).catch(() => []), // la tabla usuarios puede no existir aún en bases sin migrar
     ]);
     return NextResponse.json({ categorias, localidades, usuarios });
   } catch (error) {

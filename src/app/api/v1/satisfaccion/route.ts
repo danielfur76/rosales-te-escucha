@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { columnasReclamos, query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +15,11 @@ export async function POST(request: NextRequest) {
     }
     if (!Number.isInteger(puntaje) || puntaje < 1 || puntaje > 5) {
       return NextResponse.json({ error: "El puntaje debe ser de 1 a 5" }, { status: 400 });
+    }
+
+    const cols = await columnasReclamos();
+    if (!cols.has("satisfaccion")) {
+      return NextResponse.json({ error: "La encuesta aún no está habilitada" }, { status: 503 });
     }
 
     const resultado = await query<{ estado: string; satisfaccion: number | null }>(

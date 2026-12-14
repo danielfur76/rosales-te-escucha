@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { columnasReclamos, query } from "@/lib/db";
 import type { HistorialEstado, Reclamo } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,8 @@ export async function GET(
     if (!UUID_RE.test(id)) {
       return NextResponse.json({ error: "ID inválido" }, { status: 400 });
     }
+
+    const cols = await columnasReclamos();
 
     const reclamos = await query<Reclamo>(
       `SELECT
@@ -34,7 +36,7 @@ export async function GET(
         r.barrio,
         r.subtipo,
         r.respuesta_publica,
-        r.foto_resolucion_url,
+        ${cols.has("foto_resolucion_url") ? "r.foto_resolucion_url" : "NULL::text AS foto_resolucion_url"},
         r.created_at,
         r.updated_at,
         json_build_object(

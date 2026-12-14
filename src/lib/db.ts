@@ -35,6 +35,33 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
   return result.rows;
 }
 
+// Caché corta del esquema de `reclamos`/`usuarios`: permite que la app siga
+// funcionando aunque las migraciones nuevas aún no se hayan corrido.
+let columnasCache: { at: number; cols: Set<string> } | null = null;
+let usuariosCache: { at: number; existe: boolean } | null = null;
+const CACHE_MS = 60_000;
+
+export async function columnasReclamos(): Promise<Set<string>> {
+  const now = Date.now();
+  if (columnasCache && now - columnasCache.at < CACHE_MS) return columnasCache.cols;
+  const rows = await query<{ column_name: string }>(
+    `SELECT column_name FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = 'reclamos'`
+  );
+  columnasCache = { at: now, cols: new Set(rows.map((r) => r.column_name)) };
+  return columnasCache.cols;
+}
+
+export async function existeTablaUsuarios(): Promise<boolean> {
+  const now = Date.now();
+  if (usuariosCache && now - usuariosCache.at < CACHE_MS) return usuariosCache.existe;
+  const rows = await query<{ existe: boolean }>(
+    `SELECT to_regclass('public.usuarios') IS NOT NULL AS existe`
+  );
+  usuariosCache = { at: now, existe: rows[0]?.existe === true };
+  return usuariosCache.existe;
+}
+
 export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await getPool().connect();
   try {

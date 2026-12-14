@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { columnasReclamos, query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +9,8 @@ export async function GET(request: NextRequest) {
     if (!codigo || codigo.length > 30) {
       return NextResponse.json({ error: "Ingresá el código de seguimiento" }, { status: 400 });
     }
+
+    const cols = await columnasReclamos();
 
     const reclamos = await query<{
       codigo: string;
@@ -39,8 +41,8 @@ export async function GET(request: NextRequest) {
         r.direccion,
         r.adhesiones_count,
         r.respuesta_publica,
-        r.foto_resolucion_url,
-        r.satisfaccion,
+        ${cols.has("foto_resolucion_url") ? "r.foto_resolucion_url" : "NULL::text AS foto_resolucion_url"},
+        ${cols.has("satisfaccion") ? "r.satisfaccion" : "NULL::int AS satisfaccion"},
         r.created_at,
         r.updated_at
       FROM reclamos r

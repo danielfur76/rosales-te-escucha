@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { withTransaction } from "@/lib/db";
+import { columnasReclamos, withTransaction } from "@/lib/db";
 import { esEstadoReclamo } from "@/lib/reclamos";
 import { notificarEstado } from "@/lib/email";
 import type { Reclamo } from "@/types";
@@ -39,18 +39,22 @@ export async function PATCH(
       );
     }
 
+    const cols = await columnasReclamos();
+    const tieneFotoRes = cols.has("foto_resolucion_url");
+
     const reclamo = await withTransaction(async (client) => {
       const updated = await client.query<Reclamo>(
         `UPDATE reclamos
          SET estado = $2::estado_reclamo,
-             respuesta_publica = CASE WHEN $2::text = 'no_corresponde' THEN COALESCE($4, $3) ELSE respuesta_publica END,
-             foto_resolucion_url = CASE WHEN $5::text IS NOT NULL THEN $5::text ELSE foto_resolucion_url END
+             respuesta_publica = CASE WHEN $2::text = 'no_corresponde' THEN COALESCE($4, $3) ELSE respuesta_publica END
+             ${tieneFotoRes ? ", foto_resolucion_url = CASE WHEN $5::text IS NOT NULL THEN $5::text ELSE foto_resolucion_url END" : ""}
          WHERE id = $1
          RETURNING
            id, codigo, categoria_id, titulo, descripcion, estado, prioridad,
            lat::float8 AS lat, lon::float8 AS lon, direccion, foto_url,
            adhesiones_count, localidad_id, barrio, subtipo, respuesta_publica,
-           email, foto_resolucion_url,
+           ${cols.has("email") ? "email" : "NULL::text AS email"},
+           ${tieneFotoRes ? "foto_resolucion_url" : "NULL::text AS foto_resolucion_url"},
            created_at, updated_at`,
         [id, estado, nota || "Cambio de estado desde panel operativo", respuestaPublica, fotoResolucion]
       );
