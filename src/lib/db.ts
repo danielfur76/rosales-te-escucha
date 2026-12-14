@@ -42,7 +42,7 @@ let usuariosCache: { at: number; existe: boolean } | null = null;
 const CACHE_MS = 60_000;
 
 export async function columnasTabla(
-  tabla: "reclamos" | "categorias" | "localidades" | "usuarios" | "adhesiones" | "novedades"
+  tabla: "reclamos" | "categorias" | "localidades" | "usuarios" | "adhesiones" | "novedades" | "auditoria"
 ): Promise<Set<string>> {
   const now = Date.now();
   const hit = colsCache.get(tabla);

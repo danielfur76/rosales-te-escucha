@@ -46,7 +46,10 @@ export default function AdminPage() {
   const [fusionando, setFusionando] = useState(false);
   const [fotoResolucion, setFotoResolucion] = useState<string | null>(null);
   const [subiendoFotoRes, setSubiendoFotoRes] = useState(false);
-  const [vista, setVista] = useState<"reclamos" | "catalogos">("reclamos");
+  const [vista, setVista] = useState<"reclamos" | "catalogos" | "auditoria">("reclamos");
+  const [auditoriaGlobal, setAuditoriaGlobal] = useState<{ id: number; reclamo_id: string; accion: string; detalle: string | null; operador: string; created_at: string; codigo: string | null; titulo: string | null }[]>([]);
+  const [operadoresAudit, setOperadoresAudit] = useState<string[]>([]);
+  const [filtroOperador, setFiltroOperador] = useState("");
   const [usuarios, setUsuarios] = useState<{ id: number; nombre: string; area: string; activo: boolean }[]>([]);
   const [sesion, setSesion] = useState<{ u: number | null; n: string; a?: string } | null>(null);
   const [operador, setOperador] = useState(() =>
@@ -86,6 +89,24 @@ export default function AdminPage() {
     const timeout = window.setTimeout(cargarCatalogos, 0);
     return () => window.clearTimeout(timeout);
   }, [cargarCatalogos]);
+
+  const cargarAuditoria = useCallback(async (operador = "") => {
+    try {
+      const res = await fetch(`/api/v1/admin/auditoria${operador ? `?operador=${encodeURIComponent(operador)}` : ""}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setAuditoriaGlobal(data.acciones || []);
+      setOperadoresAudit(data.operadores || []);
+    } catch {
+      // La auditoría es complementaria; no bloquea la vista.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (vista !== "auditoria") return;
+    const timeout = window.setTimeout(() => cargarAuditoria(filtroOperador), 0);
+    return () => window.clearTimeout(timeout);
+  }, [vista, filtroOperador, cargarAuditoria]);
 
   const cargarStats = useCallback(async () => {
     try {
@@ -357,7 +378,7 @@ export default function AdminPage() {
         </div>
 
         <div className="mb-4 inline-flex rounded-lg border bg-white p-1">
-          {(["reclamos", "catalogos"] as const).map((v) => (
+          {(["reclamos", "catalogos", "auditoria"] as const).map((v) => (
             <button
               key={v}
               className={`rounded-md px-4 py-1.5 text-sm font-semibold ${
@@ -365,12 +386,50 @@ export default function AdminPage() {
               }`}
               onClick={() => setVista(v)}
             >
-              {v === "reclamos" ? "Reclamos" : "Catálogos"}
+              {v === "reclamos" ? "Reclamos" : v === "catalogos" ? "Catálogos" : "Auditoría"}
             </button>
           ))}
         </div>
 
         {vista === "catalogos" && <CatalogosSinSSR onCambio={cargarCatalogos} />}
+
+        {vista === "auditoria" && (
+          <div className="rounded-2xl border bg-white p-4">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-slate-800">Historial de acciones</h2>
+              <select
+                className="ml-auto rounded-lg border bg-white px-2 py-1.5 text-sm text-slate-900"
+                value={filtroOperador}
+                onChange={(e) => setFiltroOperador(e.target.value)}
+              >
+                <option value="">Todos los operadores</option>
+                {operadoresAudit.map((o) => (
+                  <option key={o} value={o}>{o}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              {auditoriaGlobal.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => a.reclamo_id && abrirDetalle(a.reclamo_id)}
+                  className="flex w-full items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-left text-xs hover:bg-slate-100"
+                  title={a.titulo || undefined}
+                >
+                  <span className="min-w-0">
+                    <span className="font-semibold text-slate-800">{a.operador}</span>
+                    <span className="text-slate-600"> · {a.detalle || a.accion}</span>
+                    {a.codigo && <span className="text-slate-400"> · {a.codigo}</span>}
+                  </span>
+                  <span className="shrink-0 text-slate-400">{formatDate(a.created_at)}</span>
+                </button>
+              ))}
+              {!auditoriaGlobal.length && (
+                <p className="py-4 text-center text-sm text-slate-400">Sin acciones registradas todavía.</p>
+              )}
+            </div>
+          </div>
+        )}
 
         {vista === "reclamos" && cards.length > 0 && (
           <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
