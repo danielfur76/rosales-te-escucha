@@ -106,10 +106,11 @@ bullet("Título del reclamo: lo genera la aplicación automáticamente a partir 
 
 h2("Categorías, descripción y fotos");
 bullet("Categorías de problemas urbanos configurables desde el panel de administración, con íconos de color: alumbrado, baches, cloacas, agua potable, arbolado, basura, animales sueltos, accesibilidad, desagües, estacionamiento indebido, entre otras.");
+bullet("Categorías por localidad: una categoría puede marcarse como 'no aplica' en ciertas localidades (ej: Cloacas en Pehuen Co) — el formulario la muestra tachada e inhabilitada en esa zona y el servidor la rechaza si se fuerza.");
 bullet("La categoría 'Estacionamiento indebido' pide el tipo de infracción (rampa, senda peatonal, ochava, frente a garaje, etc.) con el texto legal correspondiente.");
 bullet("Descripción del problema como campo principal: con ejemplo guía y mínimo de caracteres para asegurar reclamos con información útil.");
 bullet("Fotos: hasta 4 por reclamo con dos botones — 'Elegir archivo' o 'Sacar foto' con la cámara integrada. Se comprimen automáticamente a WebP antes de subir.");
-bullet("Email opcional: el vecino puede dejar su correo para recibir un aviso automático cada vez que su reclamo cambia de estado (incluye el código y el link directo al seguimiento).");
+bullet("Email opcional: el vecino puede dejar su correo para recibir un aviso automático cada vez que su reclamo cambia de estado (incluye el código y el link directo al seguimiento). Cuando el reclamo se resuelve, el aviso incluye una invitación destacada para calificar la atención con estrellas.");
 
 h2("Duplicados y adhesiones");
 bullet("Al publicar, la app detecta reclamos cercanos similares y ofrece adherirse al existente en vez de crear uno duplicado; al adherirse se abre directamente la ficha de ese reclamo.");
@@ -133,7 +134,7 @@ bullet("Todo ello invisible para el vecino — no hay captchas molestos.");
 
 // ===== PARA EL MUNICIPIO =====
 h1("3. Para el municipio (panel administrativo)");
-p("Acceso en rosales-te-escucha.vercel.app/admin con página de login propia (contraseña configurable, sesión de 7 días, botón para cerrar sesión).", { color: GRAY });
+p("Acceso en rosales-te-escucha.vercel.app/admin con página de login propia: cada operador ingresa con su usuario y contraseña individual, y existe una clave maestra del municipio como respaldo. Sesión de 7 días, botón para cerrar sesión.", { color: GRAY });
 
 h2("Gestión de reclamos");
 bullet("Tabla completa con filtros: categoría, estado, localidad, búsqueda de texto, 'solo reiterados' y 'solo vencidos'.");
@@ -142,19 +143,20 @@ bullet("Panel de detalle lateral con toda la información: fotos ampliadas, hist
 bullet("Novedades internas: comentarios de gestión que solo ve el equipo municipal (fechas, avances, observaciones).");
 bullet("SLA automático: los reclamos abiertos que superan 7 días sin resolver se marcan con badge rojo 'vencido' en la tabla, tienen filtro propio y contador en las estadísticas.");
 
-h2("Operadores por área y asignación");
-bullet("Operadores: personas del municipio con su área (Obras Públicas, Saneamiento, Tránsito, etc.) creadas desde el módulo Catálogos — alta, edición y activación/desactivación.");
-bullet("Selector '¿Quién está operando?' en el encabezado del panel: cada persona se identifica al entrar y su nombre queda asociado a todas sus acciones.");
+h2("Operadores por área, asignación y auditoría");
+bullet("Login individual por operador: cada persona del municipio tiene su usuario y contraseña (creados desde el módulo Catálogos). Al ingresar, el encabezado muestra quién está operando con su nombre y área.");
+bullet("Auditoría a prueba de trampas: el operador de cada acción se toma de la sesión firmada del servidor — no puede falsificarse desde el navegador.");
+bullet("Tab 'Auditoría' en el panel: feed cronológico global de todas las acciones (quién hizo qué, cuándo y sobre qué reclamo), con filtro por operador y acceso directo al detalle de cada reclamo. También hay auditoría por reclamo al final de cada detalle.");
 bullet("Asignación de reclamos: cada reclamo puede asignarse a un operador/área desde su detalle; la lista muestra a quién está asignado cada uno.");
-bullet("Auditoría automática: queda registrado quién hizo cada cambio de estado, asignación o fusión, visible al final del detalle de cada reclamo.");
+bullet("Alta, edición, contraseña y activación/desactivación de operadores desde Catálogos — un operador desactivado no puede volver a ingresar.");
 
 h2("Fusión de duplicados");
 bullet("Cuando dos reclamos reportan el mismo problema, se unen en uno principal: se traspasan adhesiones, fotos y novedades, y el duplicado queda cerrado con una referencia pública al código correcto para que su autor siga el avance.");
 
 h2("Módulo Catálogos");
-bullet("Gestión de categorías: crear nuevas con nombre y color, editarlas, marcar si piden subtipo, y activarlas o desactivarlas. Al desactivar, la categoría desaparece del formulario público sin perder sus reclamos históricos.");
+bullet("Gestión de categorías: crear nuevas con nombre y color, editarlas, marcar si piden subtipo, definir en qué localidades no aplican, y activarlas o desactivarlas. Al desactivar, la categoría desaparece del formulario público sin perder sus reclamos históricos.");
 bullet("Gestión de localidades: crear, renombrar, activar o desactivar.");
-bullet("Gestión de operadores: crear personas con su área, editarlas y activarlas/desactivarlas.");
+bullet("Gestión de operadores: crear personas con su área y contraseña de login, editarlas y activarlas/desactivarlas.");
 bullet("Cada elemento muestra cuántos reclamos lo usan, para decidir con contexto.");
 
 h2("Mapa administrativo");
@@ -183,10 +185,10 @@ p("1. El vecino elige cómo ubicar el problema: mapa, dirección buscada o GPS �
 p("2. Elige la categoría y describe el problema; la app arma el título sola → verifica duplicados cercanos.");
 p("3. Se publica con código REC-AAAA-NNNN → panel de éxito con el código listo para copiar y seguir.");
 p("4. Otros vecinos pueden adherirse → la prioridad sube automáticamente.");
-p("5. El municipio asigna el reclamo a un operador/área y avanza el estado (evaluación → derivado → en proceso) con novedades internas; cada acción queda en la auditoría.");
+p("5. El municipio asigna el reclamo a un operador/área y avanza el estado (evaluación → derivado → en proceso) con novedades internas; cada acción queda en la auditoría con el nombre del operador que la hizo.");
 p("6. Si el vecino dejó su email, le llega un aviso automático en cada cambio de estado.");
 p("7. Al resolverse puede adjuntarse foto del trabajo terminado — o queda 'no corresponde' con explicación pública.");
-p("8. El vecino consulta el seguimiento con el código (o por email), ve la foto de resolución y puede calificar la atención de 1 a 5 estrellas.");
+p("8. El email de resolución invita a calificar: el vecino entra al seguimiento (por el link del mail o con su código), ve la foto de resolución y puntúa la atención de 1 a 5 estrellas con comentario opcional.");
 
 // ===== TECNOLOGÍA =====
 h1("5. Aspectos técnicos");
@@ -198,6 +200,7 @@ bullet("Base de datos PostgreSQL + PostGIS (búsquedas geográficas nativas: por
 bullet("Geocodificación con OpenStreetMap/Nominatim restringida al distrito.");
 bullet("Mapa optimizado: el listado de reclamos viaja liviano (sin descripciones ni fotos) — las fotos solo se descargan al abrir cada ficha, cuidando el consumo de datos del vecino.");
 bullet("Emails transaccionales con Resend (plan gratuito, hasta 100/día): avisos de cambio de estado al vecino. Configurable por variables de entorno — sin configurar, el resto de la app funciona igual.");
+bullet("Autenticación con sesiones firmadas (HMAC-SHA256): cada operador tiene su propia cookie de sesión con su identidad; las contraseñas se guardan con hash scrypt, nunca en texto plano.");
 bullet("Tolerante a la versión de la base: si una migración aún no se aplicó, cada módulo nuevo se desactiva solo sin romper el resto del sistema.");
 bullet("Sin costo de infraestructura: hosting Vercel + base Neon en planes gratuitos.");
 
@@ -205,7 +208,7 @@ bullet("Sin costo de infraestructura: hosting Vercel + base Neon en planes gratu
 h1("6. Mejoras propuestas (próximas etapas)");
 
 h2("Gestión interna del municipio");
-bullet("Login individual por operador: credenciales propias para cada persona en vez de la clave compartida + selector — con cada operador viendo solo los reclamos de su área.");
+bullet("Reclamos filtrados por área: que cada operador vea por defecto solo los reclamos de su área al entrar (hoy los ve todos, con asignación opcional).");
 bullet("Vista de tabla ordenable y acciones masivas: cambiar estado o asignar área a varios reclamos de una vez.");
 bullet("Notificación interna al responsable cuando entra un reclamo nuevo en su área o supera cierta cantidad de adhesiones.");
 bullet("SLA configurable por categoría: días de vencimiento distintos según el tipo de problema (hoy son 7 días para todos).");
