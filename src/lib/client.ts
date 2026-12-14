@@ -67,6 +67,13 @@ export function prioridadClase(prioridad: number): string {
   }
 }
 
+export const DIAS_VENCIDO = 7;
+
+export function esReclamoVencido(reclamo: { estado: string; created_at: string }): boolean {
+  if (reclamo.estado === "resuelto" || reclamo.estado === "no_corresponde") return false;
+  return new Date(reclamo.created_at).getTime() < Date.now() - DIAS_VENCIDO * 24 * 60 * 60 * 1000;
+}
+
 export function formatDate(value: string): string {
   return new Intl.DateTimeFormat("es-AR", {
     dateStyle: "medium",

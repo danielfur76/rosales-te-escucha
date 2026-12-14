@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withTransaction } from "@/lib/db";
 import { esEstadoReclamo } from "@/lib/reclamos";
+import { notificarEstado } from "@/lib/email";
 import type { Reclamo } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,10 @@ export async function PATCH(
     const respuestaPublica = typeof body?.respuesta_publica === "string"
       ? body.respuesta_publica.trim().slice(0, 1000) || null
       : null;
+    const fotoResolucion = typeof body?.foto_resolucion_url === "string"
+      ? body.foto_resolucion_url.trim().slice(0, 700000) || null
+      : null;
+    const operador = typeof body?.operador === "string" ? body.operador.trim().slice(0, 80) || "admin" : "admin";
 
     if (!esEstadoReclamo(estado)) {
       return NextResponse.json({ error: "Estado inválido" }, { status: 400 });
@@ -38,14 +43,16 @@ export async function PATCH(
       const updated = await client.query<Reclamo>(
         `UPDATE reclamos
          SET estado = $2,
-             respuesta_publica = CASE WHEN $2 = 'no_corresponde' THEN COALESCE($4, $3) ELSE respuesta_publica END
+             respuesta_publica = CASE WHEN $2 = 'no_corresponde' THEN COALESCE($4, $3) ELSE respuesta_publica END,
+             foto_resolucion_url = CASE WHEN $5 IS NOT NULL THEN $5 ELSE foto_resolucion_url END
          WHERE id = $1
          RETURNING
            id, codigo, categoria_id, titulo, descripcion, estado, prioridad,
            lat::float8 AS lat, lon::float8 AS lon, direccion, foto_url,
            adhesiones_count, localidad_id, barrio, subtipo, respuesta_publica,
+           email, foto_resolucion_url,
            created_at, updated_at`,
-        [id, estado, nota || "Cambio de estado desde panel operativo", respuestaPublica]
+        [id, estado, nota || "Cambio de estado desde panel operativo", respuestaPublica, fotoResolucion]
       );
 
       if (!updated.rows.length) return null;
@@ -56,12 +63,26 @@ export async function PATCH(
         [id, estado, nota || "Cambio de estado desde panel operativo"]
       );
 
+      await client.query(
+        `INSERT INTO auditoria (reclamo_id, accion, detalle, operador) VALUES ($1, 'estado', $2, $3)`,
+        [id, `Estado → ${estado}${nota ? ` (${nota})` : ""}`, operador]
+      ).catch(() => {}); // la tabla puede no existir aún en bases sin migrar
+
       return updated.rows[0];
     });
 
     if (!reclamo) {
       return NextResponse.json({ error: "Reclamo no encontrado" }, { status: 404 });
     }
+
+    // Aviso al vecino (fire-and-forget: no bloquea la respuesta ni falla la operación)
+    void notificarEstado({
+      email: reclamo.email || null,
+      codigo: reclamo.codigo,
+      titulo: reclamo.titulo,
+      estado,
+      respuesta_publica: estado === "no_corresponde" ? (respuestaPublica || nota) : reclamo.respuesta_publica,
+    });
 
     return NextResponse.json({ reclamo });
   } catch (error) {

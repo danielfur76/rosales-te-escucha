@@ -11,24 +11,24 @@ import type { Reclamo } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-const SELECT_RECLAMOS = `
+const SELECT_RECLAMOS_MAPA = `
   SELECT
     r.id,
     r.codigo,
     r.categoria_id,
     r.titulo,
-    r.descripcion,
+    ''::text AS descripcion,
     r.estado,
     r.prioridad,
     r.lat::float8 AS lat,
     r.lon::float8 AS lon,
-    r.direccion,
-    r.foto_url,
+    NULL::text AS direccion,
+    NULL::text AS foto_url,
     r.adhesiones_count,
     r.localidad_id,
-    r.barrio,
-    r.subtipo,
-    r.respuesta_publica,
+    NULL::text AS barrio,
+    NULL::text AS subtipo,
+    NULL::text AS respuesta_publica,
     r.created_at,
     r.updated_at,
     json_build_object(
@@ -43,14 +43,6 @@ const SELECT_RECLAMOS = `
   FROM reclamos r
   JOIN categorias c ON c.id = r.categoria_id
   LEFT JOIN localidades l ON l.id = r.localidad_id`;
-
-const SELECT_FOTOS = `
-  COALESCE((
-    SELECT json_agg(json_build_object(
-      'id', f.id, 'url', f.url, 'orden', f.orden, 'created_at', f.created_at
-    ) ORDER BY f.orden, f.id)
-    FROM reclamo_fotos f WHERE f.reclamo_id = r.id
-  ), '[]'::json) AS fotos`;
 
 export async function GET(request: NextRequest) {
   try {
@@ -78,8 +70,7 @@ export async function GET(request: NextRequest) {
     }
 
     const reclamos = await query<Reclamo>(
-      `${SELECT_RECLAMOS},
-        ${SELECT_FOTOS}
+      `${SELECT_RECLAMOS_MAPA}
       WHERE r.geom && ST_MakeEnvelope($1, $2, $3, $4, 4326)
         AND ($5::INTEGER IS NULL OR r.categoria_id = $5)
         AND ($6::estado_reclamo IS NULL OR r.estado = $6::estado_reclamo)
@@ -111,6 +102,7 @@ export async function POST(request: NextRequest) {
       localidad_id = null,
       barrio = null,
       subtipo = null,
+      email = null,
       session_id = null,
       website = null,
     } = body || {};
@@ -152,6 +144,9 @@ export async function POST(request: NextRequest) {
     if (!Array.isArray(fotos) || fotos.length > 6 || fotos.some((f) => typeof f !== "string" || f.length > 700000)) {
       return NextResponse.json({ error: "Las fotos no son válidas (máximo 6)" }, { status: 400 });
     }
+    if (email !== null && (typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
+      return NextResponse.json({ error: "El email no es válido" }, { status: 400 });
+    }
 
     if (session_id) {
       const recientes = await query<{ count: number }>(
@@ -186,8 +181,8 @@ export async function POST(request: NextRequest) {
       const inserted = await client.query<Reclamo>(
         `INSERT INTO reclamos (
           categoria_id, titulo, descripcion, lat, lon, direccion, foto_url,
-          localidad_id, barrio, subtipo, prioridad
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          localidad_id, barrio, subtipo, email, prioridad
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         RETURNING
           id, codigo, categoria_id, titulo, descripcion, estado, prioridad,
           lat::float8 AS lat, lon::float8 AS lon, direccion, foto_url,
@@ -204,6 +199,7 @@ export async function POST(request: NextRequest) {
           localidad_id,
           barrio?.trim() || null,
           subtipoFinal,
+          email?.trim().toLowerCase() || null,
           prioridadPorAdhesiones(0),
         ]
       );

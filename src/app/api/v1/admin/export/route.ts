@@ -27,6 +27,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Categoría inválida" }, { status: 400 });
     }
 
+    const desde = searchParams.get("desde");
+    const hasta = searchParams.get("hasta");
+    const fechaRe = /^\d{4}-\d{2}-\d{2}$/;
+    if ((desde && !fechaRe.test(desde)) || (hasta && !fechaRe.test(hasta))) {
+      return NextResponse.json({ error: "Fechas inválidas (YYYY-MM-DD)" }, { status: 400 });
+    }
+
     const reclamos = await query<Reclamo>(
       `SELECT
         r.id, r.codigo, r.categoria_id, r.titulo, r.descripcion, r.estado, r.prioridad,
@@ -41,9 +48,11 @@ export async function GET(request: NextRequest) {
       WHERE ($1::TEXT IS NULL OR r.codigo ILIKE '%' || $1 || '%' OR r.titulo ILIKE '%' || $1 || '%' OR r.descripcion ILIKE '%' || $1 || '%' OR COALESCE(r.direccion, '') ILIKE '%' || $1 || '%')
         AND ($2::estado_reclamo IS NULL OR r.estado = $2::estado_reclamo)
         AND ($3::INTEGER IS NULL OR r.categoria_id = $3)
+        AND ($4::DATE IS NULL OR r.created_at >= $4::DATE)
+        AND ($5::DATE IS NULL OR r.created_at < ($5::DATE + INTERVAL '1 day'))
       ORDER BY r.created_at DESC
       LIMIT 5000`,
-      [q || null, estado, categoriaId]
+      [q || null, estado, categoriaId, desde, hasta]
     );
 
     if (format === "geojson") {

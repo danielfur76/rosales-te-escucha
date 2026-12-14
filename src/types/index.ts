@@ -55,6 +55,10 @@ export interface Reclamo {
   barrio: string | null;
   subtipo: string | null;
   respuesta_publica: string | null;
+  email?: string | null;
+  foto_resolucion_url?: string | null;
+  asignado_a?: number | null;
+  asignado?: { id: number; nombre: string; area: string } | null;
   created_at: string;
   updated_at: string;
   categoria?: Categoria;

@@ -33,13 +33,16 @@ export async function GET(request: NextRequest) {
         r.id, r.codigo, r.categoria_id, r.titulo, r.descripcion, r.estado, r.prioridad,
         r.lat::float8 AS lat, r.lon::float8 AS lon, r.direccion, r.foto_url,
         r.adhesiones_count, r.localidad_id, r.barrio, r.subtipo, r.respuesta_publica,
+        r.email, r.foto_resolucion_url, r.asignado_a,
         r.created_at, r.updated_at,
         json_build_object('id', c.id, 'nombre', c.nombre, 'color', c.color, 'icono', c.icono, 'activa', c.activa, 'subtipo_requerido', c.subtipo_requerido) AS categoria,
         CASE WHEN l.id IS NULL THEN NULL ELSE json_build_object('id', l.id, 'nombre', l.nombre, 'activa', l.activa) END AS localidad,
+        CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object('id', u.id, 'nombre', u.nombre, 'area', u.area) END AS asignado,
         (SELECT COUNT(*)::int FROM reclamo_fotos f WHERE f.reclamo_id = r.id) AS fotos_count
       FROM reclamos r
       JOIN categorias c ON c.id = r.categoria_id
       LEFT JOIN localidades l ON l.id = r.localidad_id
+      LEFT JOIN usuarios u ON u.id = r.asignado_a
       WHERE ($1::TEXT IS NULL OR r.codigo ILIKE '%' || $1 || '%' OR r.titulo ILIKE '%' || $1 || '%' OR r.descripcion ILIKE '%' || $1 || '%' OR COALESCE(r.direccion, '') ILIKE '%' || $1 || '%' OR COALESCE(r.barrio, '') ILIKE '%' || $1 || '%' OR COALESCE(r.subtipo, '') ILIKE '%' || $1 || '%')
         AND ($2::estado_reclamo IS NULL OR r.estado = $2::estado_reclamo)
         AND ($3::INTEGER IS NULL OR r.categoria_id = $3)

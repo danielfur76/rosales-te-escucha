@@ -34,6 +34,7 @@ export async function GET(
         r.barrio,
         r.subtipo,
         r.respuesta_publica,
+        r.foto_resolucion_url,
         r.created_at,
         r.updated_at,
         json_build_object(

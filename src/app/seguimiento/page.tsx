@@ -16,6 +16,8 @@ interface SeguimientoReclamo {
   direccion: string | null;
   adhesiones_count: number;
   respuesta_publica: string | null;
+  foto_resolucion_url: string | null;
+  satisfaccion: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -30,6 +32,10 @@ export default function SeguimientoPage() {
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ reclamo: SeguimientoReclamo; historial: SeguimientoHistorial[] } | null>(null);
+  const [puntaje, setPuntaje] = useState(0);
+  const [comentario, setComentario] = useState("");
+  const [enviandoVoto, setEnviandoVoto] = useState(false);
+  const [votoMsg, setVotoMsg] = useState<string | null>(null);
 
   const consultar = async (valor?: string) => {
     const codigoFinal = (valor ?? codigo).trim().toUpperCase();
@@ -45,6 +51,9 @@ export default function SeguimientoPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo consultar");
       setResultado(data);
+      setPuntaje(0);
+      setComentario("");
+      setVotoMsg(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo consultar el seguimiento");
     } finally {
@@ -62,6 +71,27 @@ export default function SeguimientoPage() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const enviarVoto = async () => {
+    if (!reclamo || !puntaje) return;
+    setEnviandoVoto(true);
+    setVotoMsg(null);
+    try {
+      const res = await fetch("/api/v1/satisfaccion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ codigo: reclamo.codigo, puntaje, comentario: comentario.trim() || null }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo registrar");
+      setResultado((prev) => prev ? { ...prev, reclamo: { ...prev.reclamo, satisfaccion: puntaje } } : prev);
+      setVotoMsg("¡Gracias por tu valoración!");
+    } catch (e) {
+      setVotoMsg(e instanceof Error ? e.message : "No se pudo registrar la valoración");
+    } finally {
+      setEnviandoVoto(false);
+    }
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -125,6 +155,58 @@ export default function SeguimientoPage() {
               <div className="mt-4 rounded-xl border border-rosales/40 bg-rosales-light p-3 text-sm">
                 <p className="font-semibold text-rosales-dark">Respuesta del municipio</p>
                 <p className="mt-1 text-rosales-dark/80">{reclamo.respuesta_publica}</p>
+              </div>
+            )}
+
+            {reclamo.foto_resolucion_url && (
+              <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm">
+                <p className="mb-2 font-semibold text-emerald-800">✅ Así quedó resuelto</p>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={reclamo.foto_resolucion_url} alt="Foto de resolución" className="w-full rounded-lg object-cover" />
+              </div>
+            )}
+
+            {reclamo.estado === "resuelto" && (
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
+                {reclamo.satisfaccion ? (
+                  <p className="font-semibold text-amber-800">
+                    Tu valoración: {"★".repeat(reclamo.satisfaccion)}{"☆".repeat(5 - reclamo.satisfaccion)} — ¡gracias!
+                  </p>
+                ) : (
+                  <>
+                    <p className="mb-2 font-semibold text-amber-800">¿Cómo fue la atención? Tu opinión ayuda a mejorar.</p>
+                    <div className="mb-2 flex gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setPuntaje(n)}
+                          className={`text-3xl transition-transform hover:scale-110 ${n <= puntaje ? "text-amber-500" : "text-slate-300"}`}
+                          aria-label={`${n} estrella${n > 1 ? "s" : ""}`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        value={comentario}
+                        onChange={(e) => setComentario(e.target.value)}
+                        placeholder="Comentario (opcional)"
+                        maxLength={500}
+                        className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm text-slate-900"
+                      />
+                      <button
+                        onClick={enviarVoto}
+                        disabled={enviandoVoto || !puntaje}
+                        className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+                      >
+                        {enviandoVoto ? "…" : "Enviar"}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {votoMsg && <p className="mt-2 text-xs font-medium text-amber-800">{votoMsg}</p>}
               </div>
             )}
 

@@ -22,6 +22,8 @@ export async function GET(request: NextRequest) {
       direccion: string | null;
       adhesiones_count: number;
       respuesta_publica: string | null;
+      foto_resolucion_url: string | null;
+      satisfaccion: number | null;
       created_at: string;
       updated_at: string;
     }>(
@@ -37,6 +39,8 @@ export async function GET(request: NextRequest) {
         r.direccion,
         r.adhesiones_count,
         r.respuesta_publica,
+        r.foto_resolucion_url,
+        r.satisfaccion,
         r.created_at,
         r.updated_at
       FROM reclamos r

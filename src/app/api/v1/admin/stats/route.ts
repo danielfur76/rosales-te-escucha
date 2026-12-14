@@ -5,15 +5,16 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const [porEstado, totales, tiempos, reiterados, porLocalidad] = await Promise.all([
+    const [porEstado, totales, tiempos, reiterados, porLocalidad, satisfaccion] = await Promise.all([
       query<{ estado: string; total: number }>(
         `SELECT estado::text AS estado, COUNT(*)::int AS total FROM reclamos GROUP BY estado`
       ),
-      query<{ total: number; resueltos: number; abiertos: number; adhesiones: number }>(
+      query<{ total: number; resueltos: number; abiertos: number; vencidos: number; adhesiones: number }>(
         `SELECT
           COUNT(*)::int AS total,
           COUNT(*) FILTER (WHERE estado = 'resuelto')::int AS resueltos,
           COUNT(*) FILTER (WHERE estado NOT IN ('resuelto', 'no_corresponde'))::int AS abiertos,
+          COUNT(*) FILTER (WHERE estado NOT IN ('resuelto', 'no_corresponde') AND created_at < NOW() - INTERVAL '7 days')::int AS vencidos,
           COALESCE(SUM(adhesiones_count), 0)::int AS adhesiones
         FROM reclamos`
       ),
@@ -42,11 +43,16 @@ export async function GET() {
          FROM reclamos r LEFT JOIN localidades l ON l.id = r.localidad_id
          GROUP BY l.nombre ORDER BY total DESC`
       ),
+      query<{ promedio: number | null; total: number }>(
+        `SELECT AVG(satisfaccion)::float AS promedio, COUNT(satisfaccion)::int AS total
+         FROM reclamos WHERE satisfaccion IS NOT NULL`
+      ).catch(() => [{ promedio: null, total: 0 }]), // columna puede no existir aún en bases sin migrar
     ]);
 
     return NextResponse.json({
       por_estado: porEstado,
-      totales: totales[0] || { total: 0, resueltos: 0, abiertos: 0, adhesiones: 0 },
+      totales: totales[0] || { total: 0, resueltos: 0, abiertos: 0, vencidos: 0, adhesiones: 0 },
+      satisfaccion: satisfaccion[0] || { promedio: null, total: 0 },
       tiempos: tiempos[0] || { promedio_dias: null, mediana_dias: null },
       reiterados: reiterados[0] || { total: 0, con_adhesiones: 0, tope_categoria: null },
       por_localidad: porLocalidad,

@@ -5,6 +5,7 @@ import type { Categoria, Localidad } from "@/types";
 
 type Cat = Categoria & { reclamos_count: number };
 type Loc = Localidad & { reclamos_count: number };
+type Usu = { id: number; nombre: string; area: string; activo: boolean; asignados_count: number };
 
 const INPUT = "rounded-lg border bg-white px-3 py-2 text-sm text-slate-900";
 const BTN = "rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -13,6 +14,9 @@ const BTN_GHOST = "rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 tex
 export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) {
   const [categorias, setCategorias] = useState<Cat[]>([]);
   const [localidades, setLocalidades] = useState<Loc[]>([]);
+  const [usuarios, setUsuarios] = useState<Usu[]>([]);
+  const [nuevoUsu, setNuevoUsu] = useState({ nombre: "", area: "" });
+  const [editUsu, setEditUsu] = useState<Usu | null>(null);
   const [cargando, setCargando] = useState(true);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -29,6 +33,7 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
       if (!res.ok) throw new Error(data.error || "No se pudieron cargar los catálogos");
       setCategorias(data.categorias || []);
       setLocalidades(data.localidades || []);
+      setUsuarios(data.usuarios || []);
     } catch (error) {
       setMensaje(error instanceof Error ? error.message : "Error cargando catálogos");
     } finally {
@@ -126,6 +131,41 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
         }),
       "Localidad actualizada"
     ).then(() => setEditLoc(null));
+  };
+
+  const crearUsuario = () =>
+    avisar(
+      () =>
+        fetch("/api/v1/admin/catalogos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tipo: "usuario", nombre: nuevoUsu.nombre, area: nuevoUsu.area }),
+        }),
+      "Operador creado"
+    ).then(() => setNuevoUsu({ nombre: "", area: "" }));
+
+  const toggleUsuario = (id: number, activo: boolean) =>
+    avisar(
+      () =>
+        fetch("/api/v1/admin/catalogos", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tipo: "usuario", id, activo }),
+        }),
+      activo ? "Operador activado" : "Operador desactivado"
+    );
+
+  const guardarUsu = () => {
+    if (!editUsu) return;
+    avisar(
+      () =>
+        fetch("/api/v1/admin/catalogos", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tipo: "usuario", id: editUsu.id, nombre: editUsu.nombre, area: editUsu.area }),
+        }),
+      "Operador actualizado"
+    ).then(() => setEditUsu(null));
   };
 
   return (
@@ -309,6 +349,92 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
             )}
             {!cargando && !localidades.length && (
               <p className="py-4 text-center text-sm text-slate-400">Sin localidades.</p>
+            )}
+          </div>
+        </section>
+
+        <section className="rounded-2xl border bg-white p-4 lg:col-span-2">
+          <h2 className="text-lg font-bold">Operadores por área</h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Personas del municipio que gestionan reclamos. Sirven para asignar reclamos a cada área y para la auditoría (quién hizo cada cambio).
+          </p>
+
+          <div className="mb-3 flex flex-wrap gap-2 rounded-xl bg-slate-50 p-2">
+            <input
+              className={`${INPUT} min-w-40 flex-1`}
+              placeholder="Nombre del operador…"
+              value={nuevoUsu.nombre}
+              onChange={(e) => setNuevoUsu({ ...nuevoUsu, nombre: e.target.value })}
+              maxLength={80}
+            />
+            <input
+              className={`${INPUT} min-w-40 flex-1`}
+              placeholder="Área (ej: Obras Públicas)"
+              value={nuevoUsu.area}
+              onChange={(e) => setNuevoUsu({ ...nuevoUsu, area: e.target.value })}
+              maxLength={80}
+            />
+            <button
+              className={BTN}
+              disabled={guardando || nuevoUsu.nombre.trim().length < 2}
+              onClick={crearUsuario}
+            >
+              Agregar
+            </button>
+          </div>
+
+          <div className="divide-y">
+            {usuarios.map((u) =>
+              editUsu?.id === u.id ? (
+                <div key={u.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <input
+                    className={`${INPUT} min-w-40 flex-1`}
+                    value={editUsu.nombre}
+                    onChange={(e) => setEditUsu({ ...editUsu, nombre: e.target.value })}
+                    maxLength={80}
+                  />
+                  <input
+                    className={`${INPUT} min-w-40 flex-1`}
+                    value={editUsu.area}
+                    onChange={(e) => setEditUsu({ ...editUsu, area: e.target.value })}
+                    maxLength={80}
+                  />
+                  <button className={BTN} disabled={guardando} onClick={guardarUsu}>
+                    Guardar
+                  </button>
+                  <button className={BTN_GHOST} onClick={() => setEditUsu(null)}>
+                    Cancelar
+                  </button>
+                </div>
+              ) : (
+                <div key={u.id} className={`flex items-center gap-2 py-2 ${u.activo ? "" : "opacity-50"}`}>
+                  <div className="min-w-0 flex-1">
+                    <span className="font-medium">{u.nombre}</span>
+                    {u.area && <span className="ml-2 text-xs text-slate-400">{u.area}</span>}
+                    <span className="ml-2 text-xs text-slate-400">
+                      {u.asignados_count} reclamo{u.asignados_count !== 1 ? "s" : ""} asignado{u.asignados_count !== 1 ? "s" : ""}
+                    </span>
+                    {!u.activo && (
+                      <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                        inactivo
+                      </span>
+                    )}
+                  </div>
+                  <button className={BTN_GHOST} onClick={() => setEditUsu({ ...u })}>
+                    Editar
+                  </button>
+                  <button
+                    className={BTN_GHOST}
+                    disabled={guardando}
+                    onClick={() => toggleUsuario(u.id, !u.activo)}
+                  >
+                    {u.activo ? "Desactivar" : "Activar"}
+                  </button>
+                </div>
+              )
+            )}
+            {!cargando && !usuarios.length && (
+              <p className="py-4 text-center text-sm text-slate-400">Sin operadores — agregalos para poder asignar reclamos por área.</p>
             )}
           </div>
         </section>

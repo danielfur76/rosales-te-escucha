@@ -24,6 +24,7 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
   const heatRef = useRef<HeatLayer | null>(null);
   const ajustadoRef = useRef(false);
   const [modo, setModo] = useState<"markers" | "heat">("markers");
+  const [catFiltro, setCatFiltro] = useState("");
 
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
@@ -71,16 +72,16 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
 
     if (modo === "heat") {
       map.removeLayer(cluster as unknown as L.Layer);
-      const puntos = reclamos.map(
-        (r) => [r.lat, r.lon, 1 + (r.adhesiones_count || 0)] as [number, number, number]
-      );
+      const puntos = reclamos
+        .filter((r) => !catFiltro || r.categoria_id === Number(catFiltro))
+        .map((r) => [r.lat, r.lon, 1 + (r.adhesiones_count || 0)] as [number, number, number]);
       const heat = new HeatLayer(puntos, { radius: 30, blur: 24, maxZoom: 15 });
       map.addLayer(heat as unknown as L.Layer);
       heatRef.current = heat;
     } else {
       map.addLayer(cluster as unknown as L.Layer);
     }
-  }, [modo, reclamos]);
+  }, [modo, reclamos, catFiltro]);
 
   useEffect(() => {
     const cluster = clusterRef.current;
@@ -130,6 +131,20 @@ export default function AdminMapa({ reclamos }: { reclamos: Reclamo[] }) {
         >
           Mapa de calor
         </button>
+        {modo === "heat" && (
+          <select
+            className="rounded-lg border bg-white px-2 py-1.5 text-xs font-medium text-slate-900"
+            value={catFiltro}
+            onChange={(e) => setCatFiltro(e.target.value)}
+          >
+            <option value="">Todas las categorías</option>
+            {[...new Map(reclamos.map((r) => [r.categoria_id, r.categoria?.nombre || "Sin categoría"])).entries()]
+              .sort((a, b) => a[1].localeCompare(b[1]))
+              .map(([id, nombre]) => (
+                <option key={id} value={id}>{nombre}</option>
+              ))}
+          </select>
+        )}
       </div>
       <div ref={mapRef} className="h-[420px] w-full overflow-hidden rounded-xl border" />
     </div>

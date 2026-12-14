@@ -69,6 +69,7 @@ export default function MapaReclamos() {
   const [subtipo, setSubtipo] = useState("");
   const [localidadId, setLocalidadId] = useState("");
   const [barrio, setBarrio] = useState("");
+  const [emailVecino, setEmailVecino] = useState("");
   const [direccion, setDireccion] = useState("");
   const [fotos, setFotos] = useState<{ dataUrl: string; nombre: string }[]>([]);
   const [busqueda, setBusqueda] = useState("");
@@ -87,6 +88,15 @@ export default function MapaReclamos() {
   const [noMostrarBienvenida, setNoMostrarBienvenida] = useState(false);
   const [formOculto, setFormOculto] = useState(false);
   const [metodoUbicacion, setMetodoUbicacion] = useState<"mapa" | "direccion" | "gps" | null>(null);
+  const [iosBannerOculto, setIosBannerOculto] = useState(false);
+  const [esIOS] = useState(() => {
+    if (typeof navigator === "undefined" || typeof window === "undefined") return false;
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    return ios && !standalone && localStorage.getItem("rte_ios_banner") !== "1";
+  });
   const [reclamoCreado, setReclamoCreado] = useState<{ id: string; codigo: string } | null>(null);
 
   const cerrarBienvenida = (crearReclamo = false) => {
@@ -509,6 +519,7 @@ export default function MapaReclamos() {
           localidad_id: localidadId ? Number(localidadId) : null,
           barrio: barrio || null,
           subtipo: subtipo || null,
+          email: emailVecino.trim() || null,
           session_id: getSessionId(),
           website,
         }),
@@ -522,6 +533,7 @@ export default function MapaReclamos() {
       setLocalidadId("");
       setBarrio("");
       setDireccion("");
+      setEmailVecino("");
       setFotos([]);
       setBusqueda("");
       setMetodoUbicacion(null);
@@ -584,6 +596,7 @@ export default function MapaReclamos() {
       setLocalidadId("");
       setBarrio("");
       setDireccion("");
+      setEmailVecino("");
       setFotos([]);
       setBusqueda("");
       setMetodoUbicacion(null);
@@ -713,6 +726,9 @@ export default function MapaReclamos() {
           </button>
           <a className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/20" href="/seguimiento">
             Mi reclamo
+          </a>
+          <a className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-medium text-white hover:bg-white/20" href="/transparencia" title="Estadísticas públicas">
+            📊
           </a>
           <button
             type="button"
@@ -1078,6 +1094,20 @@ export default function MapaReclamos() {
                 }}
               />
             </div>
+            <div className="mb-4">
+              <label className="mb-1 block text-sm font-semibold text-slate-700">
+                Email (opcional)
+                <input
+                  type="email"
+                  value={emailVecino}
+                  onChange={(e) => setEmailVecino(e.target.value)}
+                  placeholder="tucorreo@ejemplo.com"
+                  maxLength={254}
+                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-base font-normal text-slate-900"
+                />
+              </label>
+              <p className="text-xs text-slate-400">Si lo dejás, te avisamos por email cuando tu reclamo cambie de estado.</p>
+            </div>
             {mostrandoCamara && (
               <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
                 <video
@@ -1405,6 +1435,27 @@ export default function MapaReclamos() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {esIOS && !iosBannerOculto && modo === "view" && !selected && (
+          <div className="absolute bottom-4 left-1/2 z-40 w-[92%] max-w-md -translate-x-1/2 rounded-2xl border bg-white/95 p-3 shadow-xl backdrop-blur">
+            <button
+              className="absolute right-2 top-2 rounded-full px-2 text-lg leading-none text-slate-400 hover:text-slate-600"
+              onClick={() => {
+                setIosBannerOculto(true);
+                try {
+                  localStorage.setItem("rte_ios_banner", "1");
+                } catch { /* sin almacenamiento disponible */ }
+              }}
+              aria-label="Cerrar"
+            >
+              ×
+            </button>
+            <p className="pr-6 text-sm font-bold text-slate-900">📲 Instalá la app en tu iPhone</p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Tocá <b>Compartir</b> (el cuadrado con flecha ↑) → <b>«Agregar a pantalla de inicio»</b> para usarla como aplicación.
+            </p>
           </div>
         )}
 

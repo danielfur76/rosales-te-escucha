@@ -11,7 +11,7 @@ function errorDuplicado(error: unknown) {
 
 export async function GET() {
   try {
-    const [categorias, localidades] = await Promise.all([
+    const [categorias, localidades, usuarios] = await Promise.all([
       query(
         `SELECT c.id, c.nombre, c.color, c.icono, c.activa, c.subtipo_requerido,
                 (SELECT COUNT(*)::int FROM reclamos r WHERE r.categoria_id = c.id) AS reclamos_count
@@ -22,8 +22,13 @@ export async function GET() {
                 (SELECT COUNT(*)::int FROM reclamos r WHERE r.localidad_id = l.id) AS reclamos_count
          FROM localidades l ORDER BY l.nombre ASC`
       ),
+      query(
+        `SELECT u.id, u.nombre, u.area, u.activo,
+                (SELECT COUNT(*)::int FROM reclamos r WHERE r.asignado_a = u.id) AS asignados_count
+         FROM usuarios u ORDER BY u.nombre ASC`
+      ),
     ]);
-    return NextResponse.json({ categorias, localidades });
+    return NextResponse.json({ categorias, localidades, usuarios });
   } catch (error) {
     console.error("GET /api/v1/admin/catalogos", error);
     return NextResponse.json({ error: "No se pudieron cargar los catálogos" }, { status: 500 });
@@ -33,12 +38,18 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const tipo = body?.tipo === "localidad" ? "localidad" : body?.tipo === "categoria" ? "categoria" : null;
+    const tipo = ["localidad", "categoria", "usuario"].includes(body?.tipo) ? body.tipo : null;
     if (!tipo) return NextResponse.json({ error: "Tipo de catálogo inválido" }, { status: 400 });
 
     const nombre = String(body?.nombre || "").trim();
     if (nombre.length < 2 || nombre.length > 80) {
       return NextResponse.json({ error: "El nombre debe tener entre 2 y 80 caracteres" }, { status: 400 });
+    }
+
+    if (tipo === "usuario") {
+      const area = String(body?.area || "").trim().slice(0, 80);
+      await query(`INSERT INTO usuarios (nombre, area) VALUES ($1, $2)`, [nombre, area]);
+      return NextResponse.json({ ok: true });
     }
 
     if (tipo === "localidad") {
@@ -68,7 +79,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
-    const tipo = body?.tipo === "localidad" ? "localidad" : body?.tipo === "categoria" ? "categoria" : null;
+    const tipo = ["localidad", "categoria", "usuario"].includes(body?.tipo) ? body.tipo : null;
     if (!tipo) return NextResponse.json({ error: "Tipo de catálogo inválido" }, { status: 400 });
 
     const id = Number(body?.id);
@@ -87,9 +98,19 @@ export async function PATCH(request: NextRequest) {
       params.push(nombre);
       sets.push(`nombre = $${params.length}`);
     }
-    if (body?.activa !== undefined) {
+    if (body?.activa !== undefined && tipo !== "usuario") {
       params.push(body.activa === true);
       sets.push(`activa = $${params.length}`);
+    }
+    if (tipo === "usuario") {
+      if (body?.activo !== undefined) {
+        params.push(body.activo === true);
+        sets.push(`activo = $${params.length}`);
+      }
+      if (body?.area !== undefined) {
+        params.push(String(body.area).trim().slice(0, 80));
+        sets.push(`area = $${params.length}`);
+      }
     }
     if (tipo === "categoria") {
       if (body?.color !== undefined) {
@@ -109,7 +130,7 @@ export async function PATCH(request: NextRequest) {
     if (!sets.length) return NextResponse.json({ error: "Sin cambios" }, { status: 400 });
 
     params.push(id);
-    const tabla = tipo === "localidad" ? "localidades" : "categorias";
+    const tabla = tipo === "localidad" ? "localidades" : tipo === "usuario" ? "usuarios" : "categorias";
     const resultado = await query(
       `UPDATE ${tabla} SET ${sets.join(", ")} WHERE id = $${params.length} RETURNING id`,
       params

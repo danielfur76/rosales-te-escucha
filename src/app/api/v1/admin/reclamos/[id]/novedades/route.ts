@@ -15,15 +15,25 @@ export async function GET(
     if (!UUID_RE.test(id)) {
       return NextResponse.json({ error: "ID inválido" }, { status: 400 });
     }
-    const novedades = await query<Novedad>(
-      `SELECT id, reclamo_id, texto, autor, created_at
-       FROM novedades
-       WHERE reclamo_id = $1
-       ORDER BY created_at DESC, id DESC
-       LIMIT 100`,
-      [id]
-    );
-    return NextResponse.json({ novedades });
+    const [novedades, auditoria] = await Promise.all([
+      query<Novedad>(
+        `SELECT id, reclamo_id, texto, autor, created_at
+         FROM novedades
+         WHERE reclamo_id = $1
+         ORDER BY created_at DESC, id DESC
+         LIMIT 100`,
+        [id]
+      ),
+      query<{ id: number; accion: string; detalle: string | null; operador: string; created_at: string }>(
+        `SELECT id, accion, detalle, operador, created_at
+         FROM auditoria
+         WHERE reclamo_id = $1
+         ORDER BY created_at DESC, id DESC
+         LIMIT 100`,
+        [id]
+      ).catch(() => []), // la tabla puede no existir aún en bases sin migrar
+    ]);
+    return NextResponse.json({ novedades, auditoria });
   } catch (error) {
     console.error("GET /api/v1/admin/reclamos/[id]/novedades", error);
     return NextResponse.json({ error: "No se pudieron cargar las novedades" }, { status: 500 });

@@ -6,17 +6,18 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import type { Categoria, HistorialEstado, Localidad, Novedad, Reclamo } from "@/types";
 import { ESTADOS_RECLAMO } from "@/lib/catalogos";
-import { estadoClase, estadoLabel, formatDate, prioridadClase, prioridadLabel } from "@/lib/client";
+import { estadoClase, estadoLabel, esReclamoVencido, formatDate, prioridadClase, prioridadLabel } from "@/lib/client";
 
 const MapaSinSSR = dynamic(() => import("@/components/AdminMapa"), { ssr: false });
 const CatalogosSinSSR = dynamic(() => import("@/components/AdminCatalogos"), { ssr: false });
 
 interface Stats {
   por_estado: { estado: string; total: number }[];
-  totales: { total: number; resueltos: number; abiertos: number; adhesiones: number };
+  totales: { total: number; resueltos: number; abiertos: number; vencidos: number; adhesiones: number };
   tiempos: { promedio_dias: number | null; mediana_dias: number | null };
   reiterados: { total: number; con_adhesiones: number; tope_categoria: string | null };
   por_localidad: { localidad: string; total: number }[];
+  satisfaccion?: { promedio: number | null; total: number };
 }
 
 export default function AdminPage() {
@@ -30,6 +31,7 @@ export default function AdminPage() {
   const [categoria, setCategoria] = useState("");
   const [localidad, setLocalidad] = useState("");
   const [soloReiterados, setSoloReiterados] = useState(false);
+  const [soloVencidos, setSoloVencidos] = useState(false);
   const [mostrarMapa, setMostrarMapa] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [guardandoId, setGuardandoId] = useState<string | null>(null);
@@ -40,18 +42,33 @@ export default function AdminPage() {
   const [novedades, setNovedades] = useState<Novedad[]>([]);
   const [nuevaNovedad, setNuevaNovedad] = useState("");
   const [guardandoNovedad, setGuardandoNovedad] = useState(false);
+  const [codigoPrincipal, setCodigoPrincipal] = useState("");
+  const [fusionando, setFusionando] = useState(false);
+  const [fotoResolucion, setFotoResolucion] = useState<string | null>(null);
+  const [subiendoFotoRes, setSubiendoFotoRes] = useState(false);
   const [vista, setVista] = useState<"reclamos" | "catalogos">("reclamos");
+  const [usuarios, setUsuarios] = useState<{ id: number; nombre: string; area: string; activo: boolean }[]>([]);
+  const [operador, setOperador] = useState(() =>
+    typeof window !== "undefined" ? sessionStorage.getItem("rte_operador") || "" : ""
+  );
+  const [auditoria, setAuditoria] = useState<{ id: number; accion: string; detalle: string | null; operador: string; created_at: string }[]>([]);
+  const [asignando, setAsignando] = useState(false);
 
   const cargarCatalogos = useCallback(async () => {
     try {
-      const [resCat, resLoc] = await Promise.all([
+      const [resCat, resLoc, resAdmin] = await Promise.all([
         fetch("/api/v1/categorias", { cache: "no-store" }),
         fetch("/api/v1/localidades", { cache: "no-store" }),
+        fetch("/api/v1/admin/catalogos", { cache: "no-store" }),
       ]);
       const dataCat = await resCat.json();
       const dataLoc = await resLoc.json();
       if (resCat.ok) setCategorias(dataCat.categorias || []);
       if (resLoc.ok) setLocalidades(dataLoc.localidades || []);
+      if (resAdmin.ok) {
+        const dataAdmin = await resAdmin.json();
+        setUsuarios(dataAdmin.usuarios || []);
+      }
     } catch {
       // Los catálogos de filtros son complementarios; no bloquean la vista.
     }
@@ -137,13 +154,14 @@ export default function AdminPage() {
       const res = await fetch(`/api/v1/admin/reclamos/${reclamo.id}/estado`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: nuevoEstado, nota }),
+        body: JSON.stringify({ estado: nuevoEstado, nota, foto_resolucion_url: fotoResolucion, operador: operador || "admin" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo actualizar");
       setReclamos((prev) => prev.map((r) => (r.id === reclamo.id ? { ...r, estado: data.reclamo.estado, respuesta_publica: data.reclamo.respuesta_publica } : r)));
       setEstadosLocales((prev) => ({ ...prev, [reclamo.id]: data.reclamo.estado }));
-      if (detalle?.id === reclamo.id) setDetalle((prev) => prev ? { ...prev, estado: data.reclamo.estado, respuesta_publica: data.reclamo.respuesta_publica } : prev);
+      if (detalle?.id === reclamo.id) setDetalle((prev) => prev ? { ...prev, estado: data.reclamo.estado, respuesta_publica: data.reclamo.respuesta_publica, foto_resolucion_url: data.reclamo.foto_resolucion_url } : prev);
+      setFotoResolucion(null);
       setMensaje(`${reclamo.codigo} actualizado a ${estadoLabel(data.reclamo.estado)}`);
       cargarStats();
     } catch (error) {
@@ -151,6 +169,28 @@ export default function AdminPage() {
     } finally {
       setGuardandoId(null);
     }
+  };
+
+  const subirFotoResolucion = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      setSubiendoFotoRes(true);
+      try {
+        const res = await fetch("/api/v1/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: reader.result }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "No se pudo subir la foto");
+        setFotoResolucion(data.url);
+      } catch (error) {
+        setMensaje(error instanceof Error ? error.message : "No se pudo subir la foto");
+      } finally {
+        setSubiendoFotoRes(false);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const abrirDetalle = async (id: string) => {
@@ -162,10 +202,13 @@ export default function AdminPage() {
       const dataDetalle = await resDetalle.json();
       const dataNovedades = await resNovedades.json();
       if (!resDetalle.ok) throw new Error(dataDetalle.error || "No se pudo abrir el reclamo");
-      setDetalle(dataDetalle.reclamo);
+      const enLista = reclamos.find((r) => r.id === id);
+      setDetalle({ ...dataDetalle.reclamo, asignado_a: enLista?.asignado_a ?? null, asignado: enLista?.asignado ?? null, email: enLista?.email ?? null });
       setEstadosLocales((prev) => ({ ...prev, [id]: dataDetalle.reclamo.estado }));
       setNovedades(dataNovedades.novedades || []);
+      setAuditoria(dataNovedades.auditoria || []);
       setNuevaNovedad("");
+      setFotoResolucion(null);
     } catch (error) {
       setMensaje(error instanceof Error ? error.message : "No se pudo abrir el reclamo");
     }
@@ -178,7 +221,7 @@ export default function AdminPage() {
       const res = await fetch(`/api/v1/admin/reclamos/${detalle.id}/novedades`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: nuevaNovedad.trim(), autor: "admin" }),
+        body: JSON.stringify({ texto: nuevaNovedad.trim(), autor: operador || "admin" }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "No se pudo guardar la novedad");
@@ -191,11 +234,58 @@ export default function AdminPage() {
     }
   };
 
+  const asignar = async (usuarioId: string) => {
+    if (!detalle) return;
+    setAsignando(true);
+    try {
+      const res = await fetch("/api/v1/admin/asignacion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reclamo_id: detalle.id, usuario_id: usuarioId ? Number(usuarioId) : null, operador: operador || "admin" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo asignar");
+      setReclamos((prev) => prev.map((r) => (r.id === detalle.id ? { ...r, asignado_a: data.asignado_a, asignado: data.asignado_nombre ? { id: data.asignado_a, nombre: data.asignado_nombre, area: usuarios.find((u) => u.id === data.asignado_a)?.area || "" } : null } : r)));
+      setDetalle((prev) => prev ? { ...prev, asignado_a: data.asignado_a, asignado: data.asignado_nombre ? { id: data.asignado_a, nombre: data.asignado_nombre, area: usuarios.find((u) => u.id === data.asignado_a)?.area || "" } : null } : prev);
+      abrirDetalle(detalle.id); // refresca novedades + auditoría
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo asignar");
+    } finally {
+      setAsignando(false);
+    }
+  };
+
+  const fusionar = async () => {
+    if (!detalle || !codigoPrincipal.trim()) return;
+    const principal = codigoPrincipal.trim().toUpperCase();
+    if (!window.confirm(`¿Unir ${detalle.codigo} al reclamo ${principal}? Se trasladan adhesiones, fotos y novedades, y ${detalle.codigo} queda cerrado. Esta acción no se puede deshacer.`)) return;
+    setFusionando(true);
+    try {
+      const res = await fetch("/api/v1/admin/fusion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duplicado_id: detalle.id, principal, operador: operador || "admin" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo fusionar");
+      setMensaje(`Fusión lista: ${data.duplicado_codigo} → ${data.principal_codigo} (+${data.adhesiones_movidas} adhesiones)`);
+      setDetalle(null);
+      setCodigoPrincipal("");
+      cargarReclamos();
+      cargarStats();
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo fusionar");
+    } finally {
+      setFusionando(false);
+    }
+  };
+
   const cards = stats ? [
-    { label: "Total reclamos", value: stats.totales.total, sub: `${stats.totales.abiertos} abiertos` },
+    { label: "Total reclamos", value: stats.totales.total, sub: `${stats.totales.abiertos} abiertos · ${stats.totales.vencidos ?? 0} vencidos` },
     { label: "Resueltos", value: stats.totales.resueltos, sub: `${stats.totales.total ? Math.round((stats.totales.resueltos / stats.totales.total) * 100) : 0}% del total` },
     { label: "Adhesiones", value: stats.totales.adhesiones, sub: `${stats.reiterados.con_adhesiones} reclamos con apoyo` },
     { label: "Tiempo prom. resolución", value: stats.tiempos.promedio_dias == null ? "—" : `${Number(stats.tiempos.promedio_dias).toFixed(1)} días`, sub: stats.tiempos.mediana_dias == null ? "sin datos" : `mediana ${Number(stats.tiempos.mediana_dias).toFixed(1)} días` },
+    { label: "Satisfacción vecina", value: stats.satisfaccion?.promedio == null ? "—" : `${"★".repeat(Math.round(stats.satisfaccion.promedio))} ${Number(stats.satisfaccion.promedio).toFixed(1)}`, sub: `${stats.satisfaccion?.total ?? 0} valoraciones` },
   ] : [];
 
   return (
@@ -215,6 +305,24 @@ export default function AdminPage() {
             >
               {mostrarMapa ? "Ocultar mapa" : "Ver mapa"}
             </button>
+            <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/admin/reporte">Reporte mensual</Link>
+            <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/cartelera" target="_blank">Cartelera TV</Link>
+            {usuarios.length > 0 && (
+              <select
+                value={operador}
+                onChange={(e) => {
+                  setOperador(e.target.value);
+                  sessionStorage.setItem("rte_operador", e.target.value);
+                }}
+                title="¿Quién está operando? Queda registrado en la auditoría"
+                className="rounded-lg border bg-white px-2 py-2 text-sm font-medium text-slate-900"
+              >
+                <option value="">👤 Operador…</option>
+                {usuarios.filter((u) => u.activo).map((u) => (
+                  <option key={u.id} value={u.nombre}>{u.nombre}{u.area ? ` · ${u.area}` : ""}</option>
+                ))}
+              </select>
+            )}
             <a className="rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=csv${exportParams ? `&${exportParams}` : ""}`}>
               Exportar CSV
             </a>
@@ -299,6 +407,10 @@ export default function AdminPage() {
             <input type="checkbox" checked={soloReiterados} onChange={(e) => setSoloReiterados(e.target.checked)} />
             Solo reiterados
           </label>
+          <label className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <input type="checkbox" checked={soloVencidos} onChange={(e) => setSoloVencidos(e.target.checked)} />
+            Vencidos (+7d)
+          </label>
         </div>
 
         {mensaje && <div className="mb-4 rounded-xl bg-rosales-light p-3 text-sm text-rosales-dark">{mensaje}</div>}
@@ -318,18 +430,28 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {reclamos.map((r) => {
+                {(soloVencidos ? reclamos.filter(esReclamoVencido) : reclamos).map((r) => {
                   const estadoActual = estadosLocales[r.id] || r.estado;
                   const fotosCount = (r as Reclamo & { fotos_count?: number }).fotos_count ?? 0;
                   return (
                     <tr key={r.id} className="align-top">
                       <td className="px-4 py-3">
-                        <div className="font-semibold">{r.codigo}</div>
+                        <div className="font-semibold">
+                          {r.codigo}
+                          {esReclamoVencido(r) && (
+                            <span className="ml-1.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">vencido</span>
+                          )}
+                        </div>
                         <div className="max-w-xs font-medium">{r.titulo}</div>
                         {r.subtipo && <div className="max-w-xs text-xs text-slate-500">{r.subtipo}</div>}
                         <div className="max-w-xs truncate text-xs text-slate-500">
                           {[r.localidad?.nombre, r.barrio, r.direccion].filter(Boolean).join(" · ") || `${r.lat}, ${r.lon}`}
                         </div>
+                        {r.asignado && (
+                          <div className="mt-0.5 max-w-xs truncate text-xs font-medium text-violet-600" title={r.asignado.area || undefined}>
+                            → {r.asignado.nombre}{r.asignado.area ? ` (${r.asignado.area})` : ""}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span className="rounded-full px-2 py-1 text-xs font-semibold" style={{ backgroundColor: `${r.categoria?.color}22`, color: r.categoria?.color }}>
@@ -421,6 +543,9 @@ export default function AdminPage() {
             <div className="mb-3 flex flex-wrap gap-2">
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold" style={{ color: detalle.categoria?.color }}>{detalle.categoria?.nombre}</span>
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${estadoClase(detalle.estado)}`}>{estadoLabel(detalle.estado)}</span>
+              {esReclamoVencido(detalle) && (
+                <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">Vencido (+7 días)</span>
+              )}
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${prioridadClase(detalle.prioridad)}`}>Prioridad {prioridadLabel(detalle.prioridad)}</span>
             </div>
 
@@ -454,6 +579,24 @@ export default function AdminPage() {
               <p className="mb-4 text-sm text-slate-400">Sin fotografías.</p>
             )}
 
+            {usuarios.length > 0 && (
+              <div className="mb-4">
+                <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Asignado a</p>
+                <select
+                  className="w-full rounded-lg border bg-white px-2 py-2 text-sm text-slate-900"
+                  value={detalle.asignado_a ?? ""}
+                  disabled={asignando}
+                  onChange={(e) => asignar(e.target.value)}
+                >
+                  <option value="">Sin asignar</option>
+                  {usuarios.filter((u) => u.activo || u.id === detalle.asignado_a).map((u) => (
+                    <option key={u.id} value={u.id}>{u.nombre}{u.area ? ` — ${u.area}` : ""}</option>
+                  ))}
+                </select>
+                {detalle.asignado?.area && <p className="mt-1 text-xs text-slate-400">Área: {detalle.asignado.area}</p>}
+              </div>
+            )}
+
             <div className="mb-4">
               <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Cambiar estado</p>
               <div className="flex gap-2">
@@ -475,7 +618,67 @@ export default function AdminPage() {
                 </button>
               </div>
               <p className="mt-1 text-xs text-slate-400">Si elegís «No corresponde», el motivo queda visible para el vecino.</p>
+              {(estadosLocales[detalle.id] || detalle.estado) === "resuelto" && (
+                <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2">
+                  {fotoResolucion ? (
+                    <div className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={fotoResolucion} alt="Foto de resolución" className="h-14 w-14 rounded-lg object-cover" />
+                      <p className="flex-1 text-xs font-medium text-emerald-700">Foto de resolución adjunta — queda visible para el vecino.</p>
+                      <button type="button" onClick={() => setFotoResolucion(null)} className="text-xs font-semibold text-slate-500 hover:text-red-600">Quitar</button>
+                    </div>
+                  ) : detalle.foto_resolucion_url ? (
+                    <div className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={detalle.foto_resolucion_url} alt="Foto de resolución" className="h-14 w-14 rounded-lg object-cover" />
+                      <p className="flex-1 text-xs font-medium text-emerald-700">Ya tiene foto de resolución.</p>
+                      <label className="cursor-pointer text-xs font-semibold text-rosales hover:underline">
+                        Cambiar
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && subirFotoResolucion(e.target.files[0])} />
+                      </label>
+                    </div>
+                  ) : (
+                    <label className="flex cursor-pointer items-center justify-center gap-2 text-xs font-semibold text-emerald-700">
+                      {subiendoFotoRes ? "Subiendo foto…" : "📷 Adjuntar foto de resolución (opcional)"}
+                      <input type="file" accept="image/*" className="hidden" disabled={subiendoFotoRes} onChange={(e) => e.target.files?.[0] && subirFotoResolucion(e.target.files[0])} />
+                    </label>
+                  )}
+                </div>
+              )}
+              {reclamos.find((r) => r.id === detalle.id)?.email && (
+                <p className="mt-1 text-xs text-slate-400">El vecino dejó su email ({reclamos.find((r) => r.id === detalle.id)?.email}) — le llega un aviso con cada cambio de estado.</p>
+              )}
             </div>
+
+            <Link
+              href={`/admin/orden/${detalle.id}`}
+              target="_blank"
+              className="mb-4 flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+            >
+              🖨️ Orden de trabajo para cuadrilla
+            </Link>
+
+            {detalle.estado !== "resuelto" && detalle.estado !== "no_corresponde" && (
+              <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-3">
+                <p className="mb-1 text-xs font-semibold uppercase text-orange-600">Fusionar duplicado</p>
+                <p className="mb-2 text-xs text-slate-500">Si este reclamo repite otro, unilo al principal: se traspasan adhesiones, fotos y novedades.</p>
+                <div className="flex gap-2">
+                  <input
+                    value={codigoPrincipal}
+                    onChange={(e) => setCodigoPrincipal(e.target.value)}
+                    placeholder="Código principal (REC-…)"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900"
+                  />
+                  <button
+                    onClick={fusionar}
+                    disabled={fusionando || !codigoPrincipal.trim()}
+                    className="rounded-lg bg-orange-600 px-3 py-2 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+                  >
+                    {fusionando ? "…" : "Unir"}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <h3 className="mb-2 text-sm font-bold text-slate-800">Historial de estados</h3>
             <div className="mb-5 space-y-2">
@@ -517,6 +720,20 @@ export default function AdminPage() {
               ))}
               {!novedades.length && <p className="text-sm text-slate-400">Sin novedades registradas.</p>}
             </div>
+
+            {auditoria.length > 0 && (
+              <>
+                <h3 className="mb-2 mt-5 text-sm font-bold text-slate-800">Auditoría</h3>
+                <div className="space-y-1">
+                  {auditoria.map((a) => (
+                    <div key={a.id} className="flex items-baseline justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                      <span className="text-slate-600">{a.detalle || a.accion}</span>
+                      <span className="shrink-0 text-slate-400">{a.operador} · {formatDate(a.created_at)}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </aside>
         </div>
       )}
