@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
 import { withTransaction } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const reclamoId = String(body?.reclamo_id || "").trim();
     const usuarioId = body?.usuario_id == null ? null : Number(body.usuario_id);
-    const operador = String(body?.operador || "admin").trim().slice(0, 80) || "admin";
+    const operador = await operadorDesdeSesion(
+      request.cookies.get(ADMIN_COOKIE)?.value,
+      String(body?.operador || "").trim().slice(0, 80) || undefined
+    );
 
     if (!UUID_RE.test(reclamoId)) {
       return NextResponse.json({ error: "Reclamo inválido" }, { status: 400 });

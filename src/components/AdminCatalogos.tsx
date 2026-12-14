@@ -5,7 +5,7 @@ import type { Categoria, Localidad } from "@/types";
 
 type Cat = Categoria & { reclamos_count: number };
 type Loc = Localidad & { reclamos_count: number };
-type Usu = { id: number; nombre: string; area: string; activo: boolean; asignados_count: number };
+type Usu = { id: number; nombre: string; area: string; activo: boolean; asignados_count: number; tiene_clave: boolean };
 
 const INPUT = "rounded-lg border bg-white px-3 py-2 text-sm text-slate-900";
 const BTN = "rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -15,8 +15,8 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
   const [categorias, setCategorias] = useState<Cat[]>([]);
   const [localidades, setLocalidades] = useState<Loc[]>([]);
   const [usuarios, setUsuarios] = useState<Usu[]>([]);
-  const [nuevoUsu, setNuevoUsu] = useState({ nombre: "", area: "" });
-  const [editUsu, setEditUsu] = useState<Usu | null>(null);
+  const [nuevoUsu, setNuevoUsu] = useState({ nombre: "", area: "", password: "" });
+  const [editUsu, setEditUsu] = useState<(Usu & { password: string }) | null>(null);
   const [cargando, setCargando] = useState(true);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -140,10 +140,10 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
         fetch("/api/v1/admin/catalogos", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tipo: "usuario", nombre: nuevoUsu.nombre, area: nuevoUsu.area }),
+          body: JSON.stringify({ tipo: "usuario", nombre: nuevoUsu.nombre, area: nuevoUsu.area, password: nuevoUsu.password }),
         }),
       "Operador creado"
-    ).then(() => setNuevoUsu({ nombre: "", area: "" }));
+    ).then(() => setNuevoUsu({ nombre: "", area: "", password: "" }));
 
   const toggleUsuario = (id: number, activo: boolean) =>
     avisar(
@@ -163,7 +163,7 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
         fetch("/api/v1/admin/catalogos", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tipo: "usuario", id: editUsu.id, nombre: editUsu.nombre, area: editUsu.area }),
+          body: JSON.stringify({ tipo: "usuario", id: editUsu.id, nombre: editUsu.nombre, area: editUsu.area, password: editUsu.password }),
         }),
       "Operador actualizado"
     ).then(() => setEditUsu(null));
@@ -405,6 +405,15 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
               onChange={(e) => setNuevoUsu({ ...nuevoUsu, area: e.target.value })}
               maxLength={80}
             />
+            <input
+              className={`${INPUT} min-w-36 flex-1`}
+              type="password"
+              placeholder="Contraseña de login (opcional)"
+              value={nuevoUsu.password}
+              onChange={(e) => setNuevoUsu({ ...nuevoUsu, password: e.target.value })}
+              autoComplete="new-password"
+              maxLength={80}
+            />
             <button
               className={BTN}
               disabled={guardando || nuevoUsu.nombre.trim().length < 2}
@@ -430,6 +439,15 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                     onChange={(e) => setEditUsu({ ...editUsu, area: e.target.value })}
                     maxLength={80}
                   />
+                  <input
+                    className={`${INPUT} min-w-36 flex-1`}
+                    type="password"
+                    placeholder="Nueva contraseña (vacío = sin cambio)"
+                    value={editUsu.password}
+                    onChange={(e) => setEditUsu({ ...editUsu, password: e.target.value })}
+                    autoComplete="new-password"
+                    maxLength={80}
+                  />
                   <button className={BTN} disabled={guardando} onClick={guardarUsu}>
                     Guardar
                   </button>
@@ -450,8 +468,15 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                         inactivo
                       </span>
                     )}
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        u.tiene_clave ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
+                      }`}
+                    >
+                      {u.tiene_clave ? "con login" : "sin clave"}
+                    </span>
                   </div>
-                  <button className={BTN_GHOST} onClick={() => setEditUsu({ ...u })}>
+                  <button className={BTN_GHOST} onClick={() => setEditUsu({ ...u, password: "" })}>
                     Editar
                   </button>
                   <button

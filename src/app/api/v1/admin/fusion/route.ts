@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
 import { withTransaction } from "@/lib/db";
 import { prioridadPorAdhesiones } from "@/lib/reclamos";
 
@@ -9,7 +10,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const duplicadoId = String(body?.duplicado_id || "").trim();
     const principalRef = String(body?.principal || "").trim(); // id UUID o código REC-...
-    const operador = String(body?.operador || "admin").trim().slice(0, 80) || "admin";
+    const operador = await operadorDesdeSesion(
+      request.cookies.get(ADMIN_COOKIE)?.value,
+      String(body?.operador || "").trim().slice(0, 80) || undefined
+    );
     if (!duplicadoId || !principalRef) {
       return NextResponse.json({ error: "Faltan duplicado_id y principal" }, { status: 400 });
     }

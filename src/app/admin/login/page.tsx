@@ -1,14 +1,34 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+interface Operador {
+  id: number;
+  nombre: string;
+  area: string;
+}
+
 export default function AdminLoginPage() {
   const router = useRouter();
+  const [usuarios, setUsuarios] = useState<Operador[]>([]);
+  const [usuarioId, setUsuarioId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/v1/login", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const lista = (d?.usuarios || []) as Operador[];
+        setUsuarios(lista);
+        // Si hay un solo operador, preseleccionarlo; si no hay, queda la clave maestra
+        if (lista.length === 1) setUsuarioId(String(lista[0].id));
+      })
+      .catch(() => {});
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -18,7 +38,7 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/v1/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, usuario_id: usuarioId ? Number(usuarioId) : null }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -42,6 +62,24 @@ export default function AdminLoginPage() {
         </div>
 
         <form onSubmit={submit}>
+          {usuarios.length > 0 && (
+            <label className="mb-4 block text-sm font-medium text-slate-700">
+              Operador
+              <select
+                className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-slate-900"
+                value={usuarioId}
+                onChange={(e) => setUsuarioId(e.target.value)}
+              >
+                <option value="">Administrador (clave general)</option>
+                {usuarios.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nombre}{u.area ? ` — ${u.area}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <label className="mb-4 block text-sm font-medium text-slate-700">
             Contraseña
             <input
@@ -69,6 +107,12 @@ export default function AdminLoginPage() {
             {cargando ? "Ingresando…" : "Ingresar"}
           </button>
         </form>
+
+        {usuarios.length === 0 && (
+          <p className="mt-3 text-center text-xs text-slate-400">
+            Ingresá la clave general del panel. Cuando se creen operadores con contraseña, podrán ingresar con su usuario.
+          </p>
+        )}
 
         <Link href="/" className="mt-4 block text-center text-xs text-slate-500 hover:text-slate-700">
           ← Volver al mapa de reclamos

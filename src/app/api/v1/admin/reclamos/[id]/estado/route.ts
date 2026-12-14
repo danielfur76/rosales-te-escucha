@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
 import { columnasReclamos, withTransaction } from "@/lib/db";
 import { esEstadoReclamo } from "@/lib/reclamos";
 import { notificarEstado } from "@/lib/email";
@@ -27,7 +28,8 @@ export async function PATCH(
     const fotoResolucion = typeof body?.foto_resolucion_url === "string"
       ? body.foto_resolucion_url.trim().slice(0, 700000) || null
       : null;
-    const operador = typeof body?.operador === "string" ? body.operador.trim().slice(0, 80) || "admin" : "admin";
+    const fallback = typeof body?.operador === "string" ? body.operador.trim().slice(0, 80) : undefined;
+    const operador = await operadorDesdeSesion(request.cookies.get(ADMIN_COOKIE)?.value, fallback);
 
     if (!esEstadoReclamo(estado)) {
       return NextResponse.json({ error: "Estado inválido" }, { status: 400 });

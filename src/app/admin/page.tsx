@@ -48,6 +48,7 @@ export default function AdminPage() {
   const [subiendoFotoRes, setSubiendoFotoRes] = useState(false);
   const [vista, setVista] = useState<"reclamos" | "catalogos">("reclamos");
   const [usuarios, setUsuarios] = useState<{ id: number; nombre: string; area: string; activo: boolean }[]>([]);
+  const [sesion, setSesion] = useState<{ u: number | null; n: string; a?: string } | null>(null);
   const [operador, setOperador] = useState(() =>
     typeof window !== "undefined" ? sessionStorage.getItem("rte_operador") || "" : ""
   );
@@ -56,10 +57,11 @@ export default function AdminPage() {
 
   const cargarCatalogos = useCallback(async () => {
     try {
-      const [resCat, resLoc, resAdmin] = await Promise.all([
+      const [resCat, resLoc, resAdmin, resSesion] = await Promise.all([
         fetch("/api/v1/categorias", { cache: "no-store" }),
         fetch("/api/v1/localidades", { cache: "no-store" }),
         fetch("/api/v1/admin/catalogos", { cache: "no-store" }),
+        fetch("/api/v1/login", { cache: "no-store" }),
       ]);
       const dataCat = await resCat.json();
       const dataLoc = await resLoc.json();
@@ -68,6 +70,12 @@ export default function AdminPage() {
       if (resAdmin.ok) {
         const dataAdmin = await resAdmin.json();
         setUsuarios(dataAdmin.usuarios || []);
+      }
+      if (resSesion.ok) {
+        const dataSesion = await resSesion.json();
+        setSesion(dataSesion.sesion || null);
+        // Si la sesión es de un operador (no la clave maestra), fija su identidad
+        if (dataSesion.sesion?.u != null) setOperador(dataSesion.sesion.n);
       }
     } catch {
       // Los catálogos de filtros son complementarios; no bloquean la vista.
@@ -307,7 +315,14 @@ export default function AdminPage() {
             </button>
             <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/admin/reporte">Reporte mensual</Link>
             <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/cartelera" target="_blank">Cartelera TV</Link>
-            {usuarios.length > 0 && (
+            {sesion?.u != null ? (
+              <span
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800"
+                title="Sesión del operador"
+              >
+                👤 {sesion.n}{sesion.a ? ` · ${sesion.a}` : ""}
+              </span>
+            ) : usuarios.length > 0 && (
               <select
                 value={operador}
                 onChange={(e) => {

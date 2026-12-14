@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
 import { query, withTransaction } from "@/lib/db";
 import type { Novedad } from "@/types";
 
@@ -52,7 +53,8 @@ export async function POST(
 
     const body = await request.json();
     const texto = typeof body?.texto === "string" ? body.texto.trim().slice(0, 1000) : "";
-    const autor = typeof body?.autor === "string" ? body.autor.trim().slice(0, 80) || "admin" : "admin";
+    const fallback = typeof body?.autor === "string" ? body.autor.trim().slice(0, 80) : undefined;
+    const autor = await operadorDesdeSesion(request.cookies.get(ADMIN_COOKIE)?.value, fallback);
 
     if (!texto) {
       return NextResponse.json({ error: "La novedad no puede estar vacía" }, { status: 400 });

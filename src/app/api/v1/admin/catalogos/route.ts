@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { columnasTabla, query } from "@/lib/db";
+import { hashPassword } from "@/lib/passwords";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ function errorDuplicado(error: unknown) {
 
 export async function GET() {
   try {
-    const colsCat = await columnasTabla("categorias");
+    const [colsCat, colsUsu] = await Promise.all([columnasTabla("categorias"), columnasTabla("usuarios")]);
     const [categorias, localidades, usuarios] = await Promise.all([
       query(
         `SELECT c.id, c.nombre, c.color, c.icono, c.activa, c.subtipo_requerido,
@@ -26,6 +27,7 @@ export async function GET() {
       ),
       query(
         `SELECT u.id, u.nombre, u.area, u.activo,
+                ${colsUsu.has("password_hash") ? "(u.password_hash IS NOT NULL)" : "FALSE"} AS tiene_clave,
                 (SELECT COUNT(*)::int FROM reclamos r WHERE r.asignado_a = u.id) AS asignados_count
          FROM usuarios u ORDER BY u.nombre ASC`
       ).catch(() => []), // la tabla usuarios puede no existir aún en bases sin migrar
@@ -50,7 +52,14 @@ export async function POST(request: NextRequest) {
 
     if (tipo === "usuario") {
       const area = String(body?.area || "").trim().slice(0, 80);
-      await query(`INSERT INTO usuarios (nombre, area) VALUES ($1, $2)`, [nombre, area]);
+      const password = String(body?.password || "");
+      const conClave = password && (await columnasTabla("usuarios")).has("password_hash");
+      await query(
+        conClave
+          ? `INSERT INTO usuarios (nombre, area, password_hash) VALUES ($1, $2, $3)`
+          : `INSERT INTO usuarios (nombre, area) VALUES ($1, $2)`,
+        conClave ? [nombre, area, hashPassword(password)] : [nombre, area]
+      );
       return NextResponse.json({ ok: true });
     }
 
@@ -112,6 +121,16 @@ export async function PATCH(request: NextRequest) {
       if (body?.area !== undefined) {
         params.push(String(body.area).trim().slice(0, 80));
         sets.push(`area = $${params.length}`);
+      }
+      const password = String(body?.password || "").trim();
+      if (password) {
+        if (password.length < 4) {
+          return NextResponse.json({ error: "La contraseña debe tener al menos 4 caracteres" }, { status: 400 });
+        }
+        if ((await columnasTabla("usuarios")).has("password_hash")) {
+          params.push(hashPassword(password));
+          sets.push(`password_hash = $${params.length}`);
+        }
       }
     }
     if (tipo === "categoria") {
