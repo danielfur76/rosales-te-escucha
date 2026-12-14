@@ -42,9 +42,9 @@ export async function PATCH(
     const reclamo = await withTransaction(async (client) => {
       const updated = await client.query<Reclamo>(
         `UPDATE reclamos
-         SET estado = $2,
-             respuesta_publica = CASE WHEN $2 = 'no_corresponde' THEN COALESCE($4, $3) ELSE respuesta_publica END,
-             foto_resolucion_url = CASE WHEN $5 IS NOT NULL THEN $5 ELSE foto_resolucion_url END
+         SET estado = $2::estado_reclamo,
+             respuesta_publica = CASE WHEN $2::text = 'no_corresponde' THEN COALESCE($4, $3) ELSE respuesta_publica END,
+             foto_resolucion_url = CASE WHEN $5::text IS NOT NULL THEN $5::text ELSE foto_resolucion_url END
          WHERE id = $1
          RETURNING
            id, codigo, categoria_id, titulo, descripcion, estado, prioridad,
