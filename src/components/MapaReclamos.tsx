@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, Fragment, type TouchEvent, useCallback, useEffect, useRef, useState } from "react";
 import * as L from "leaflet";
 import { MarkerClusterGroup } from "leaflet.markercluster";
 import "leaflet/dist/leaflet.css";
@@ -114,6 +114,16 @@ export default function MapaReclamos() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const seleccionarPuntoRef = useRef<(p: { lat: number; lon: number }, volverAlForm?: boolean) => void>(() => {});
   const reverseGeoSeq = useRef(0);
+  const sheetDragY = useRef<number | null>(null);
+
+  // Gestos tipo bottom-sheet: arrastrar hacia abajo desde el encabezado cierra el panel (móvil)
+  const onSheetTouchStart = (e: TouchEvent) => {
+    sheetDragY.current = e.touches[0].clientY;
+  };
+  const onSheetTouchEnd = (e: TouchEvent, cerrar: () => void) => {
+    if (sheetDragY.current !== null && e.changedTouches[0].clientY - sheetDragY.current > 60) cerrar();
+    sheetDragY.current = null;
+  };
 
   const cargarReclamos = useCallback(async () => {
     const map = mapInstanceRef.current;
@@ -701,7 +711,7 @@ export default function MapaReclamos() {
           <h1 className="truncate text-lg font-bold">Rosales Te Escucha</h1>
           <p className="truncate text-xs text-white/80">Participación ciudadana</p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-nowrap items-center gap-2 overflow-x-auto whitespace-nowrap [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <select
             className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
             value={localidadFiltro}
@@ -824,7 +834,7 @@ export default function MapaReclamos() {
         </div>
 
         {modo === "create" && formOculto && (
-          <div className="absolute bottom-4 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-2 text-sm shadow-xl">
+          <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full bg-white px-3 py-2 text-sm shadow-xl">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 shrink-0 text-rosales">
               <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
             </svg>
@@ -842,9 +852,14 @@ export default function MapaReclamos() {
         {modo === "create" && !formOculto && (
           <form
             onSubmit={submitReclamo}
-            className="absolute z-20 max-h-[78dvh] w-full overflow-y-auto rounded-2xl border bg-white p-4 shadow-xl left-3 right-3 bottom-3 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[430px]"
+            className="absolute z-20 max-h-[82dvh] w-full overflow-y-auto rounded-t-3xl border bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl left-0 right-0 bottom-0 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[430px] sm:rounded-3xl sm:pb-4 sm:max-h-[78dvh]"
           >
-            <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 bg-white px-4 pt-4">
+            <div
+              className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 bg-white px-4 pt-4 touch-pan-y"
+              onTouchStart={onSheetTouchStart}
+              onTouchEnd={(e) => onSheetTouchEnd(e, () => setModo("view"))}
+            >
+              <div className="mx-auto -mt-1.5 mb-3 h-1.5 w-10 rounded-full bg-slate-300 sm:hidden" />
               <div className="mb-3 flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">Nuevo reclamo</h2>
@@ -1227,18 +1242,24 @@ export default function MapaReclamos() {
         )}
 
         {selected && (
-          <aside className="absolute z-30 max-h-[75dvh] overflow-y-auto rounded-2xl border bg-white p-4 shadow-xl left-3 right-3 bottom-3 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[420px]">
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">{selected.codigo}</div>
-                <h2 className="text-xl font-bold text-slate-900">{selected.titulo}</h2>
+          <aside className="absolute z-30 max-h-[80dvh] overflow-y-auto rounded-t-3xl border bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl left-0 right-0 bottom-0 sm:left-auto sm:right-4 sm:top-20 sm:bottom-4 sm:w-[420px] sm:rounded-3xl sm:pb-4 sm:max-h-[75dvh]">
+            <div
+              onTouchStart={onSheetTouchStart}
+              onTouchEnd={(e) => onSheetTouchEnd(e, () => setSelected(null))}
+            >
+              <div className="mx-auto -mt-1.5 mb-3 h-1.5 w-10 rounded-full bg-slate-300 sm:hidden" />
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">{selected.codigo}</div>
+                  <h2 className="text-xl font-bold text-slate-900">{selected.titulo}</h2>
+                </div>
+                <button
+                  className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+                  onClick={() => setSelected(null)}
+                >
+                  Cerrar
+                </button>
               </div>
-              <button
-                className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200"
-                onClick={() => setSelected(null)}
-              >
-                Cerrar
-              </button>
             </div>
 
             <div className="mb-3 flex flex-wrap gap-2">
@@ -1466,7 +1487,7 @@ export default function MapaReclamos() {
         )}
 
         {esIOS && !iosBannerOculto && modo === "view" && !selected && (
-          <div className="absolute bottom-4 left-1/2 z-40 w-[92%] max-w-md -translate-x-1/2 rounded-2xl border bg-white/95 p-3 shadow-xl backdrop-blur">
+          <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 w-[92%] max-w-md -translate-x-1/2 rounded-2xl border bg-white/95 p-3 shadow-xl backdrop-blur">
             <button
               className="absolute right-2 top-2 rounded-full px-2 text-lg leading-none text-slate-400 hover:text-slate-600"
               onClick={() => {
@@ -1487,7 +1508,7 @@ export default function MapaReclamos() {
         )}
 
         {mensaje && (
-          <div className="absolute bottom-4 left-1/2 z-40 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
+          <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-40 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-sm text-white shadow-lg">
             {mensaje}
           </div>
         )}
