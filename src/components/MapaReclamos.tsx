@@ -1445,8 +1445,8 @@ export default function MapaReclamos() {
                     <dd className="font-semibold text-slate-900">Daniel Fernando Furno</dd>
                   </div>
                   <div className="flex justify-between gap-3">
-                    <dt className="text-slate-500">Para</dt>
-                    <dd className="font-semibold text-slate-900">Municipio de Coronel Rosales</dd>
+                    <dt className="text-slate-500">Cobertura</dt>
+                    <dd className="font-semibold text-slate-900">Distrito de Coronel Rosales</dd>
                   </div>
                 </dl>
                 <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
