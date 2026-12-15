@@ -57,7 +57,7 @@ export default function MapaReclamos() {
   const [reclamos, setReclamos] = useState<Reclamo[]>([]);
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("");
-  const [localidadFiltro, setLocalidadFiltro] = useState("");
+
   const [selected, setSelected] = useState<(Reclamo & { historial?: HistorialEstado[] }) | null>(null);
   const [modo, setModo] = useState<ModoMapa>("view");
   const [pending, setPending] = useState<{ lat: number; lon: number } | null>(null);
@@ -133,7 +133,6 @@ export default function MapaReclamos() {
     const params = new URLSearchParams({ bbox });
     if (categoriaFiltro) params.set("categoria", categoriaFiltro);
     if (estadoFiltro) params.set("estado", estadoFiltro);
-    if (localidadFiltro) params.set("localidad", localidadFiltro);
 
     setCargando(true);
     try {
@@ -143,7 +142,7 @@ export default function MapaReclamos() {
     } finally {
       setCargando(false);
     }
-  }, [categoriaFiltro, estadoFiltro, localidadFiltro]);
+  }, [categoriaFiltro, estadoFiltro]);
 
   const abrirDetalle = useCallback(async (id: string) => {
     setModo("view");
@@ -250,7 +249,7 @@ export default function MapaReclamos() {
 
   useEffect(() => {
     loadRef.current?.();
-  }, [categoriaFiltro, estadoFiltro, localidadFiltro]);
+  }, [categoriaFiltro, estadoFiltro]);
 
   useEffect(() => {
     const cluster = clusterRef.current;
@@ -712,29 +711,6 @@ export default function MapaReclamos() {
           <p className="truncate text-xs text-white/80">Participación ciudadana</p>
         </div>
         <div className="ml-auto flex flex-nowrap items-center gap-2 overflow-x-auto whitespace-nowrap [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <select
-            className="rounded-lg border border-white/30 bg-white px-3 py-2 text-sm text-slate-900"
-            value={localidadFiltro}
-            onChange={(e) => {
-              const value = e.target.value;
-              setLocalidadFiltro(value);
-              const loc = localidades.find((l) => String(l.id) === value);
-              const centro = loc ? CENTROIDES_LOCALIDADES[loc.nombre] : null;
-              if (centro) {
-                mapInstanceRef.current?.flyTo([centro.lat, centro.lon], 14);
-              } else {
-                const lat = Number(process.env.NEXT_PUBLIC_DEFAULT_LAT || "-38.8805");
-                const lon = Number(process.env.NEXT_PUBLIC_DEFAULT_LON || "-62.07503");
-                const zoom = Number(process.env.NEXT_PUBLIC_DEFAULT_ZOOM || "13");
-                mapInstanceRef.current?.flyTo([lat, lon], zoom);
-              }
-            }}
-          >
-            <option value="">Todas las localidades</option>
-            {localidades.map((l) => (
-              <option key={l.id} value={l.id}>{l.nombre}</option>
-            ))}
-          </select>
           <button
             className="rounded-lg bg-rosales-accent px-4 py-2 text-sm font-semibold text-white hover:bg-rosales-accentDark"
             onClick={() => {
