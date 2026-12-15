@@ -1315,14 +1315,14 @@ export default function MapaReclamos() {
             onClick={() => cerrarBienvenida()}
           >
             <div
-              className="w-full max-w-md overflow-hidden rounded-2xl bg-white/95 shadow-2xl"
+              className="flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white/95 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="bg-rosales px-5 py-4 text-white">
+              <div className="shrink-0 bg-rosales px-5 py-4 text-white">
                 <h2 className="text-xl font-bold">Bienvenido a Rosales Te Escucha</h2>
                 <p className="mt-0.5 text-sm text-white/85">Tu voz cuenta</p>
               </div>
-              <div className="p-5">
+              <div className="overflow-y-auto p-5">
                 <p className="mb-3 text-sm font-semibold text-slate-800">Con esta app podés:</p>
                 <ul className="space-y-2.5 text-sm text-slate-700">
                   <li className="flex gap-2.5">
@@ -1382,7 +1382,7 @@ export default function MapaReclamos() {
             onClick={() => setMostrarAyuda(false)}
           >
             <div
-              className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"
+              className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mb-3 flex items-start justify-between gap-3">
@@ -1417,7 +1417,7 @@ export default function MapaReclamos() {
             onClick={() => setReclamoCreado(null)}
           >
             <div
-              className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
+              className="max-h-[85dvh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 text-center shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100">
