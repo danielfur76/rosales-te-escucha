@@ -81,6 +81,7 @@ export default function MapaReclamos() {
   const [geoConsultado, setGeoConsultado] = useState(false);
   const [mostrandoCamara, setMostrandoCamara] = useState(false);
   const [mostrarAyuda, setMostrarAyuda] = useState(false);
+  const [mostrarInfo, setMostrarInfo] = useState(false);
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [mostrarBienvenida, setMostrarBienvenida] = useState(
     () => typeof window !== "undefined" && localStorage.getItem("rte_sin_bienvenida") !== "1"
@@ -734,6 +735,15 @@ export default function MapaReclamos() {
             aria-label="Ayuda: cómo hacer un reclamo"
           >
             ?
+          </button>
+          <button
+            type="button"
+            className="flex items-center rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-sm font-bold text-white hover:bg-white/20"
+            onClick={() => setMostrarInfo(true)}
+            title="Acerca de la aplicación"
+            aria-label="Acerca de la aplicación"
+          >
+            ⓘ
           </button>
           <a
             className="flex items-center rounded-lg border border-white/40 bg-white/10 p-2 text-white hover:bg-white/20"
@@ -1407,6 +1417,57 @@ export default function MapaReclamos() {
               <p className="mt-4 rounded-lg bg-rosales-light/40 p-3 text-xs text-slate-600">
                 Consejo: cuanta más gente se adhiera a un reclamo, más prioridad tiene para el municipio.
               </p>
+            </div>
+          </div>
+        )}
+
+        {mostrarInfo && (
+          <div
+            className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            onClick={() => setMostrarInfo(false)}
+          >
+            <div
+              className="w-full max-w-sm overflow-hidden rounded-2xl bg-white text-center shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bg-rosales px-5 py-5 text-white">
+                <h2 className="text-xl font-bold">Rosales Te Escucha</h2>
+                <p className="mt-0.5 text-sm text-white/85">Participación ciudadana</p>
+              </div>
+              <div className="p-5">
+                <dl className="space-y-2 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-slate-500">Versión</dt>
+                    <dd className="font-semibold text-slate-900">v{process.env.NEXT_PUBLIC_APP_VERSION || "0.1.0"}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-slate-500">Desarrollado por</dt>
+                    <dd className="font-semibold text-slate-900">Daniel Fernando Furno</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-slate-500">Para</dt>
+                    <dd className="font-semibold text-slate-900">Municipio de Coronel Rosales</dd>
+                  </div>
+                </dl>
+                <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
+                  Idea y desarrollo independiente · © 2025 — Todos los derechos reservados
+                </p>
+                <div className="mt-4 flex gap-2">
+                  <a
+                    href="/privacidad"
+                    className="flex-1 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                  >
+                    Privacidad
+                  </a>
+                  <button
+                    type="button"
+                    className="flex-1 rounded-lg bg-rosales px-3 py-2 text-xs font-bold text-white hover:bg-rosales-dark"
+                    onClick={() => setMostrarInfo(false)}
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}
