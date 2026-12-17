@@ -1,10 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { columnasTabla, query } from "@/lib/db";
+import { ADMIN_COOKIE, esSesionOperador, operadorDesdeSesion } from "@/lib/adminAuth";
+import { columnasTabla, invalidarUsuarioActivo, query } from "@/lib/db";
 import { hashPassword } from "@/lib/passwords";
 
 export const dynamic = "force-dynamic";
 
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+async function auditar(request: NextRequest, detalle: string) {
+  const operador = await operadorDesdeSesion(request.cookies.get(ADMIN_COOKIE)?.value);
+  await query(
+    `INSERT INTO auditoria (reclamo_id, accion, detalle, operador) VALUES (NULL, 'catalogo', $1, $2)`,
+    [detalle, operador]
+  ).catch(() => {}); // la tabla auditoria puede no existir en bases sin migrar
+}
+
+function soloAdmin(request: NextRequest) {
+  return esSesionOperador(request.cookies.get(ADMIN_COOKIE)?.value).then((es) =>
+    es ? NextResponse.json({ error: "Se requieren permisos de administrador" }, { status: 403 }) : null
+  );
+}
 
 function errorDuplicado(error: unknown) {
   return (error as { code?: string })?.code === "23505";
@@ -40,6 +55,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const denegado = await soloAdmin(request);
+  if (denegado) return denegado;
   try {
     const body = await request.json();
     const tipo = ["localidad", "categoria", "usuario"].includes(body?.tipo) ? body.tipo : null;
@@ -53,6 +70,9 @@ export async function POST(request: NextRequest) {
     if (tipo === "usuario") {
       const area = String(body?.area || "").trim().slice(0, 80);
       const password = String(body?.password || "");
+      if (password && password.length < 6) {
+        return NextResponse.json({ error: "La contraseña debe tener al menos 6 caracteres" }, { status: 400 });
+      }
       const conClave = password && (await columnasTabla("usuarios")).has("password_hash");
       await query(
         conClave
@@ -60,11 +80,13 @@ export async function POST(request: NextRequest) {
           : `INSERT INTO usuarios (nombre, area) VALUES ($1, $2)`,
         conClave ? [nombre, area, hashPassword(password)] : [nombre, area]
       );
+      await auditar(request, `Operador creado: ${nombre}${area ? ` (${area})` : ""}`);
       return NextResponse.json({ ok: true });
     }
 
     if (tipo === "localidad") {
       await query(`INSERT INTO localidades (nombre) VALUES ($1)`, [nombre]);
+      await auditar(request, `Localidad creada: ${nombre}`);
       return NextResponse.json({ ok: true });
     }
 
@@ -77,6 +99,7 @@ export async function POST(request: NextRequest) {
       `INSERT INTO categorias (nombre, color, subtipo_requerido) VALUES ($1, $2, $3)`,
       [nombre, color, subtipo]
     );
+    await auditar(request, `Categoría creada: ${nombre}`);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (errorDuplicado(error)) {
@@ -88,6 +111,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const denegado = await soloAdmin(request);
+  if (denegado) return denegado;
   try {
     const body = await request.json();
     const tipo = ["localidad", "categoria", "usuario"].includes(body?.tipo) ? body.tipo : null;
@@ -124,8 +149,8 @@ export async function PATCH(request: NextRequest) {
       }
       const password = String(body?.password || "").trim();
       if (password) {
-        if (password.length < 4) {
-          return NextResponse.json({ error: "La contraseña debe tener al menos 4 caracteres" }, { status: 400 });
+        if (password.length < 6) {
+          return NextResponse.json({ error: "La contraseña debe tener al menos 6 caracteres" }, { status: 400 });
         }
         if ((await columnasTabla("usuarios")).has("password_hash")) {
           params.push(hashPassword(password));
@@ -169,6 +194,11 @@ export async function PATCH(request: NextRequest) {
     if (!resultado.length) {
       return NextResponse.json({ error: "Elemento no encontrado" }, { status: 404 });
     }
+    if (tipo === "usuario" && (body?.activo !== undefined || body?.password)) {
+      invalidarUsuarioActivo(id);
+    }
+    const campos = sets.map((s) => s.split(" = ")[0]).join(", ");
+    await auditar(request, `Catálogo ${tipo} #${id} actualizado (${campos})`);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (errorDuplicado(error)) {

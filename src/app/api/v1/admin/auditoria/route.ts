@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, esSesionOperador } from "@/lib/adminAuth";
 import { columnasTabla, query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 // Feed global de auditoría: quién hizo qué, cuándo y sobre qué reclamo.
 export async function GET(request: NextRequest) {
+  if (await esSesionOperador(request.cookies.get(ADMIN_COOKIE)?.value)) {
+    return NextResponse.json({ error: "Se requieren permisos de administrador" }, { status: 403 });
+  }
   try {
     // Si la tabla no existe aún (migración pendiente), devolvemos vacío
     if (!(await columnasTabla("auditoria")).has("operador")) {

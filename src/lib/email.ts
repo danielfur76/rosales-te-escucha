@@ -9,6 +9,12 @@ const ESTADO_LABEL: Record<string, string> = {
   no_corresponde: "No corresponde",
 };
 
+function escHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c
+  );
+}
+
 export async function notificarEstado(params: {
   email: string | null;
   codigo: string;
@@ -24,7 +30,7 @@ export async function notificarEstado(params: {
   const seguimientoUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://rosales-te-escucha.vercel.app"}/seguimiento?codigo=${encodeURIComponent(params.codigo)}`;
 
   const respuestaHtml = params.respuesta_publica
-    ? `<p style="background:#f1f5f9;padding:12px 16px;border-radius:8px">${params.respuesta_publica}</p>`
+    ? `<p style="background:#f1f5f9;padding:12px 16px;border-radius:8px">${escHtml(params.respuesta_publica)}</p>`
     : "";
 
   const encuestaHtml = params.estado === "resuelto"
@@ -47,7 +53,7 @@ export async function notificarEstado(params: {
         html: `
           <div style="font-family:system-ui,sans-serif;max-width:520px">
             <h2 style="color:#1d4ed8;margin-bottom:4px">Rosales Te Escucha</h2>
-            <p>Tu reclamo <strong>${params.titulo}</strong> (${params.codigo}) cambió de estado:</p>
+            <p>Tu reclamo <strong>${escHtml(params.titulo)}</strong> (${escHtml(params.codigo)}) cambió de estado:</p>
             <p style="font-size:20px"><strong>${label}</strong></p>
             ${respuestaHtml}
             ${encuestaHtml}

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, esSesionOperador } from "@/lib/adminAuth";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
+  if (await esSesionOperador(request.cookies.get(ADMIN_COOKIE)?.value)) {
+    return NextResponse.json({ error: "Se requieren permisos de administrador" }, { status: 403 });
+  }
   try {
     const mes = new URL(request.url).searchParams.get("mes") || "";
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {

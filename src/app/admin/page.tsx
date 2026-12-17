@@ -52,6 +52,7 @@ export default function AdminPage() {
   const [filtroOperador, setFiltroOperador] = useState("");
   const [usuarios, setUsuarios] = useState<{ id: number; nombre: string; area: string; activo: boolean }[]>([]);
   const [sesion, setSesion] = useState<{ u: number | null; n: string; a?: string } | null>(null);
+  const esOperador = sesion?.u != null; // sesión de operador → sin acceso a administración
   const [operador, setOperador] = useState(() =>
     typeof window !== "undefined" ? sessionStorage.getItem("rte_operador") || "" : ""
   );
@@ -334,7 +335,9 @@ export default function AdminPage() {
             >
               {mostrarMapa ? "Ocultar mapa" : "Ver mapa"}
             </button>
-            <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/admin/reporte">Reporte mensual</Link>
+            {!esOperador && (
+              <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/admin/reporte">Reporte mensual</Link>
+            )}
             <Link className="rounded-lg border bg-white px-3 py-2 text-sm font-medium" href="/cartelera" target="_blank">Cartelera TV</Link>
             {sesion?.u != null ? (
               <span
@@ -359,12 +362,16 @@ export default function AdminPage() {
                 ))}
               </select>
             )}
-            <a className="rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=csv${exportParams ? `&${exportParams}` : ""}`}>
-              Exportar CSV
-            </a>
-            <a className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=geojson${exportParams ? `&${exportParams}` : ""}`}>
-              Exportar GeoJSON
-            </a>
+            {!esOperador && (
+              <>
+                <a className="rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=csv${exportParams ? `&${exportParams}` : ""}`}>
+                  Exportar CSV
+                </a>
+                <a className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white" href={`/api/v1/admin/export?format=geojson${exportParams ? `&${exportParams}` : ""}`}>
+                  Exportar GeoJSON
+                </a>
+              </>
+            )}
             <button
               className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
               onClick={async () => {
@@ -378,7 +385,7 @@ export default function AdminPage() {
         </div>
 
         <div className="mb-4 inline-flex rounded-lg border bg-white p-1">
-          {(["reclamos", "catalogos", "auditoria"] as const).map((v) => (
+          {(esOperador ? (["reclamos"] as const) : (["reclamos", "catalogos", "auditoria"] as const)).map((v) => (
             <button
               key={v}
               className={`rounded-md px-4 py-1.5 text-sm font-semibold ${

@@ -5,6 +5,34 @@ import { verifyPassword } from "@/lib/passwords";
 
 export const dynamic = "force-dynamic";
 
+// Límite anti fuerza-bruta: máx. 10 intentos fallidos por IP por minuto.
+const intentosFallidos = new Map<string, { n: number; reset: number }>();
+const MAX_INTENTOS = 10;
+const VENTANA_MS = 60_000;
+
+function ipDe(request: NextRequest): string {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+}
+
+function intentoPermitido(ip: string): boolean {
+  const ahora = Date.now();
+  const e = intentosFallidos.get(ip);
+  if (!e || ahora > e.reset) {
+    intentosFallidos.set(ip, { n: 0, reset: ahora + VENTANA_MS });
+    return true;
+  }
+  return e.n < MAX_INTENTOS;
+}
+
+function registrarFallo(ip: string) {
+  const e = intentosFallidos.get(ip);
+  if (e) e.n += 1;
+}
+
+function limpiarIntentos(ip: string) {
+  intentosFallidos.delete(ip);
+}
+
 function setCookieSesion(res: NextResponse, token: string) {
   res.cookies.set(ADMIN_COOKIE, token, {
     httpOnly: true,
@@ -36,6 +64,10 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const ip = ipDe(request);
+  if (!intentoPermitido(ip)) {
+    return NextResponse.json({ error: "Demasiados intentos — probá de nuevo en un minuto" }, { status: 429 });
+  }
   try {
     const body = await request.json();
     const password = typeof body?.password === "string" ? body.password : "";
@@ -48,8 +80,10 @@ export async function POST(request: NextRequest) {
     if (usuarioId === null || usuarioId === 0) {
       const expected = process.env.ADMIN_PASSWORD;
       if (!expected || password !== expected) {
+        registrarFallo(ip);
         return NextResponse.json({ error: "Contraseña incorrecta" }, { status: 401 });
       }
+      limpiarIntentos(ip);
       const res = NextResponse.json({ ok: true, sesion: { u: null, n: "Administrador" } });
       // Sesión firmada con identidad "Administrador" (no la clave maestra)
       setCookieSesion(res, await firmarSesion({ u: null, n: "Administrador" }));
@@ -63,8 +97,10 @@ export async function POST(request: NextRequest) {
     );
     const usuario = usuarios[0];
     if (!usuario || !verifyPassword(password, usuario.password_hash)) {
+      registrarFallo(ip);
       return NextResponse.json({ error: "Contraseña incorrecta" }, { status: 401 });
     }
+    limpiarIntentos(ip);
     const sesion = { u: usuario.id, n: usuario.nombre, a: usuario.area };
     const res = NextResponse.json({ ok: true, sesion });
     setCookieSesion(res, await firmarSesion(sesion));

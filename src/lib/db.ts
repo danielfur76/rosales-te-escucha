@@ -71,6 +71,27 @@ export async function existeTablaUsuarios(): Promise<boolean> {
   return usuariosCache.existe;
 }
 
+// Estado del operador con caché corta: permite revocar sesiones de
+// operadores desactivados sin consultar la base en cada request.
+const activoCache = new Map<number, { at: number; activo: boolean }>();
+
+export async function usuarioActivo(id: number): Promise<boolean> {
+  const hit = activoCache.get(id);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.activo;
+  if (!(await existeTablaUsuarios())) return true; // sin tabla no se puede verificar
+  const rows = await query<{ activo: boolean }>(
+    `SELECT activo FROM usuarios WHERE id = $1`,
+    [id]
+  ).catch(() => []);
+  const activo = rows[0]?.activo === true;
+  activoCache.set(id, { at: Date.now(), activo });
+  return activo;
+}
+
+export function invalidarUsuarioActivo(id: number): void {
+  activoCache.delete(id);
+}
+
 export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await getPool().connect();
   try {

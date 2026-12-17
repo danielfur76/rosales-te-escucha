@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_COOKIE, esSesionOperador } from "@/lib/adminAuth";
 import { query } from "@/lib/db";
 import { esEstadoReclamo, prioridadLabel } from "@/lib/reclamos";
 import type { Reclamo } from "@/types";
@@ -12,6 +13,9 @@ function csvCell(value: unknown): string {
 }
 
 export async function GET(request: NextRequest) {
+  if (await esSesionOperador(request.cookies.get(ADMIN_COOKIE)?.value)) {
+    return NextResponse.json({ error: "Se requieren permisos de administrador" }, { status: 403 });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const format = searchParams.get("format") === "geojson" ? "geojson" : "csv";

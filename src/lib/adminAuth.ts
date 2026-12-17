@@ -45,6 +45,18 @@ export async function leerSesion(token: string | undefined): Promise<SesionAdmin
   }
 }
 
+// Sesión de administrador total = clave maestra (u: null).
+// Sesión de operador = usuario individual (u: id) — permisos limitados.
+export function esSesionAdministrador(sesion: SesionAdmin | null): boolean {
+  return sesion !== null && sesion.u === null;
+}
+
+// True si la cookie es una sesión de operador (sin permisos de administración).
+export async function esSesionOperador(cookie: string | undefined): Promise<boolean> {
+  const sesion = await leerSesion(cookie);
+  return sesion !== null && sesion.u !== null;
+}
+
 // Nombre del operador de la sesión firmada; cae al valor del body si no hay sesión.
 export async function operadorDesdeSesion(
   cookie: string | undefined,
