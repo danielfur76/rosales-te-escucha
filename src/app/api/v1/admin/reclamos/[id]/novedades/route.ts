@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
-import { query, withTransaction } from "@/lib/db";
+import { ADMIN_COOKIE, operadorDesdeSesion, puedeOperarReclamo, sesionEfectiva } from "@/lib/adminAuth";
+import { areaDeReclamo, query, withTransaction } from "@/lib/db";
 import type { Novedad } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +54,18 @@ export async function POST(
     const body = await request.json();
     const texto = typeof body?.texto === "string" ? body.texto.trim().slice(0, 1000) : "";
     const fallback = typeof body?.autor === "string" ? body.autor.trim().slice(0, 80) : undefined;
-    const autor = await operadorDesdeSesion(request.cookies.get(ADMIN_COOKIE)?.value, fallback);
+    const cookie = request.cookies.get(ADMIN_COOKIE)?.value;
+    const [autor, sesion, area] = await Promise.all([
+      operadorDesdeSesion(cookie, fallback),
+      sesionEfectiva(cookie),
+      areaDeReclamo(id),
+    ]);
+    if (!puedeOperarReclamo(sesion, area)) {
+      return NextResponse.json(
+        { error: `Este reclamo corresponde al área ${area} — solo lectura para tu rol` },
+        { status: 403 }
+      );
+    }
 
     if (!texto) {
       return NextResponse.json({ error: "La novedad no puede estar vacía" }, { status: 400 });

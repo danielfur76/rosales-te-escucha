@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
+import { ADMIN_COOKIE, esSesionOperador, operadorDesdeSesion } from "@/lib/adminAuth";
 import { withTransaction } from "@/lib/db";
 import { prioridadPorAdhesiones } from "@/lib/reclamos";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  if (await esSesionOperador(request.cookies.get(ADMIN_COOKIE)?.value)) {
+    return NextResponse.json({ error: "Se requieren permisos de administrador" }, { status: 403 });
+  }
   try {
     const body = await request.json();
     const duplicadoId = String(body?.duplicado_id || "").trim();

@@ -6,6 +6,7 @@ export interface Categoria {
   activa: boolean;
   subtipo_requerido: boolean;
   localidades_excluidas?: number[];
+  area?: string;
 }
 
 export interface Localidad {
@@ -60,6 +61,7 @@ export interface Reclamo {
   foto_resolucion_url?: string | null;
   asignado_a?: number | null;
   asignado?: { id: number; nombre: string; area: string } | null;
+  area?: string | null;
   created_at: string;
   updated_at: string;
   categoria?: Categoria;

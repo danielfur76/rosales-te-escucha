@@ -5,7 +5,7 @@ import type { Categoria, Localidad } from "@/types";
 
 type Cat = Categoria & { reclamos_count: number };
 type Loc = Localidad & { reclamos_count: number };
-type Usu = { id: number; nombre: string; area: string; activo: boolean; asignados_count: number; tiene_clave: boolean };
+type Usu = { id: number; nombre: string; area: string; activo: boolean; rol: string; asignados_count: number; tiene_clave: boolean };
 
 const INPUT = "rounded-lg border bg-white px-3 py-2 text-sm text-slate-900";
 const BTN = "rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -15,13 +15,14 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
   const [categorias, setCategorias] = useState<Cat[]>([]);
   const [localidades, setLocalidades] = useState<Loc[]>([]);
   const [usuarios, setUsuarios] = useState<Usu[]>([]);
-  const [nuevoUsu, setNuevoUsu] = useState({ nombre: "", area: "", password: "" });
+  const [areas, setAreas] = useState<string[]>([]);
+  const [nuevoUsu, setNuevoUsu] = useState({ nombre: "", area: "", rol: "operario", password: "" });
   const [editUsu, setEditUsu] = useState<(Usu & { password: string }) | null>(null);
   const [cargando, setCargando] = useState(true);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  const [nuevaCat, setNuevaCat] = useState({ nombre: "", color: "#3692BD", subtipo: false });
+  const [nuevaCat, setNuevaCat] = useState({ nombre: "", color: "#3692BD", subtipo: false, area: "" });
   const [nuevaLoc, setNuevaLoc] = useState("");
   const [editCat, setEditCat] = useState<Cat | null>(null);
   const [editLoc, setEditLoc] = useState<Loc | null>(null);
@@ -34,6 +35,7 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
       setCategorias(data.categorias || []);
       setLocalidades(data.localidades || []);
       setUsuarios(data.usuarios || []);
+      setAreas(data.areas || []);
     } catch (error) {
       setMensaje(error instanceof Error ? error.message : "Error cargando catálogos");
     } finally {
@@ -74,10 +76,11 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
             nombre: nuevaCat.nombre,
             color: nuevaCat.color,
             subtipo_requerido: nuevaCat.subtipo,
+            area: nuevaCat.area,
           }),
         }),
       "Categoría creada"
-    ).then(() => setNuevaCat({ nombre: "", color: "#3692BD", subtipo: false }));
+    ).then(() => setNuevaCat({ nombre: "", color: "#3692BD", subtipo: false, area: "" }));
 
   const crearLocalidad = () =>
     avisar(
@@ -115,6 +118,7 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
             color: editCat.color,
             subtipo_requerido: editCat.subtipo_requerido,
             localidades_excluidas: editCat.localidades_excluidas || [],
+            area: editCat.area || "",
           }),
         }),
       "Categoría actualizada"
@@ -140,10 +144,10 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
         fetch("/api/v1/admin/catalogos", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tipo: "usuario", nombre: nuevoUsu.nombre, area: nuevoUsu.area, password: nuevoUsu.password }),
+          body: JSON.stringify({ tipo: "usuario", nombre: nuevoUsu.nombre, area: nuevoUsu.area, rol: nuevoUsu.rol, password: nuevoUsu.password }),
         }),
       "Operador creado"
-    ).then(() => setNuevoUsu({ nombre: "", area: "", password: "" }));
+    ).then(() => setNuevoUsu({ nombre: "", area: "", rol: "operario", password: "" }));
 
   const toggleUsuario = (id: number, activo: boolean) =>
     avisar(
@@ -163,7 +167,7 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
         fetch("/api/v1/admin/catalogos", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tipo: "usuario", id: editUsu.id, nombre: editUsu.nombre, area: editUsu.area, password: editUsu.password }),
+          body: JSON.stringify({ tipo: "usuario", id: editUsu.id, nombre: editUsu.nombre, area: editUsu.area, rol: editUsu.rol, password: editUsu.password }),
         }),
       "Operador actualizado"
     ).then(() => setEditUsu(null));
@@ -171,6 +175,11 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
 
   return (
     <div>
+      <datalist id="rte-areas">
+        {areas.map((a) => (
+          <option key={a} value={a} />
+        ))}
+      </datalist>
       {mensaje && (
         <div className="mb-4 rounded-xl bg-rosales-light p-3 text-sm text-rosales-dark">{mensaje}</div>
       )}
@@ -204,6 +213,14 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
               />
               Pide subtipo
             </label>
+            <input
+              className={`${INPUT} min-w-36 flex-1`}
+              placeholder="Área responsable (ej: Tránsito)"
+              value={nuevaCat.area}
+              onChange={(e) => setNuevaCat({ ...nuevaCat, area: e.target.value })}
+              list="rte-areas"
+              maxLength={80}
+            />
             <button
               className={BTN}
               disabled={guardando || nuevaCat.nombre.trim().length < 2}
@@ -244,6 +261,17 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                     Cancelar
                   </button>
                   <div className="mt-1 flex w-full flex-wrap items-center gap-2 text-xs text-slate-500">
+                    <span className="font-medium">Área responsable:</span>
+                    <input
+                      className={`${INPUT} min-w-40 flex-1 !py-1.5 text-xs`}
+                      placeholder="Sin área (cualquier operario puede operarlo)"
+                      value={editCat.area || ""}
+                      onChange={(e) => setEditCat({ ...editCat, area: e.target.value })}
+                      list="rte-areas"
+                      maxLength={80}
+                    />
+                  </div>
+                  <div className="mt-1 flex w-full flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className="font-medium">No aplica en:</span>
                     {localidades.filter((l) => l.activa).map((l) => {
                       const excluida = (editCat.localidades_excluidas || []).includes(l.id);
@@ -278,6 +306,15 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                     {c.subtipo_requerido && (
                       <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
                         pide subtipo
+                      </span>
+                    )}
+                    {c.area ? (
+                      <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                        área: {c.area}
+                      </span>
+                    ) : (
+                      <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                        sin área
                       </span>
                     )}
                     {(c.localidades_excluidas || []).length > 0 && (
@@ -403,8 +440,19 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
               placeholder="Área (ej: Obras Públicas)"
               value={nuevoUsu.area}
               onChange={(e) => setNuevoUsu({ ...nuevoUsu, area: e.target.value })}
+              list="rte-areas"
               maxLength={80}
             />
+            <select
+              className={`${INPUT} min-w-32`}
+              value={nuevoUsu.rol}
+              onChange={(e) => setNuevoUsu({ ...nuevoUsu, rol: e.target.value })}
+              title="Operario: solo reclamos de su área · Jefe: además asigna y deriva · Admin: todo"
+            >
+              <option value="operario">Operario</option>
+              <option value="jefe">Jefe de área</option>
+              <option value="admin">Administrador</option>
+            </select>
             <input
               className={`${INPUT} min-w-36 flex-1`}
               type="password"
@@ -437,8 +485,18 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                     className={`${INPUT} min-w-40 flex-1`}
                     value={editUsu.area}
                     onChange={(e) => setEditUsu({ ...editUsu, area: e.target.value })}
+                    list="rte-areas"
                     maxLength={80}
                   />
+                  <select
+                    className={`${INPUT} min-w-32`}
+                    value={editUsu.rol || "operario"}
+                    onChange={(e) => setEditUsu({ ...editUsu, rol: e.target.value })}
+                  >
+                    <option value="operario">Operario</option>
+                    <option value="jefe">Jefe de área</option>
+                    <option value="admin">Administrador</option>
+                  </select>
                   <input
                     className={`${INPUT} min-w-36 flex-1`}
                     type="password"
@@ -468,6 +526,17 @@ export default function AdminCatalogos({ onCambio }: { onCambio?: () => void }) 
                         inactivo
                       </span>
                     )}
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        u.rol === "admin"
+                          ? "bg-purple-100 text-purple-700"
+                          : u.rol === "jefe"
+                            ? "bg-sky-100 text-sky-700"
+                            : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      {u.rol === "admin" ? "admin" : u.rol === "jefe" ? "jefe" : "operario"}
+                    </span>
                     <span
                       className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         u.tiene_clave ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"

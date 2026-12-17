@@ -165,15 +165,17 @@ export async function POST(request: NextRequest) {
     }
 
     const reclamo = await withTransaction(async (client) => {
-      const categoria = await client.query<{ subtipo_requerido: boolean; nombre: string }>(
-        `SELECT subtipo_requerido, nombre FROM categorias WHERE id = $1 AND activa = TRUE`,
+      const colsCat = await columnasTabla("categorias");
+      const categoria = await client.query<{ subtipo_requerido: boolean; nombre: string; area: string }>(
+        `SELECT subtipo_requerido, nombre,
+                ${colsCat.has("area") ? "area" : "''::text AS area"}
+         FROM categorias WHERE id = $1 AND activa = TRUE`,
         [categoria_id]
       );
       if (!categoria.rows.length) throw new Error("categoria_invalida");
 
       // Categorías que no aplican en la localidad elegida (ej: cloacas en Pehuen Co)
       if (localidad_id !== null) {
-        const colsCat = await columnasTabla("categorias");
         if (colsCat.has("localidades_excluidas")) {
           const excl = await client.query<{ ok: boolean }>(
             `SELECT NOT ($2::int = ANY(COALESCE(localidades_excluidas, '{}'))) AS ok
@@ -192,13 +194,10 @@ export async function POST(request: NextRequest) {
       const urlsFotos = [...new Set([foto_url, ...(fotos || [])].filter((u): u is string => typeof u === "string" && u.length > 0))];
 
       const cols = await columnasReclamos();
-      const conEmail = cols.has("email");
-      const insertCols = conEmail
-        ? "categoria_id, titulo, descripcion, lat, lon, direccion, foto_url, localidad_id, barrio, subtipo, email, prioridad"
-        : "categoria_id, titulo, descripcion, lat, lon, direccion, foto_url, localidad_id, barrio, subtipo, prioridad";
-      const placeholders = conEmail
-        ? "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"
-        : "($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)";
+      const campos = [
+        "categoria_id", "titulo", "descripcion", "lat", "lon", "direccion",
+        "foto_url", "localidad_id", "barrio", "subtipo",
+      ];
       const params: unknown[] = [
         categoria_id,
         titulo.trim(),
@@ -211,8 +210,19 @@ export async function POST(request: NextRequest) {
         barrio?.trim() || null,
         subtipoFinal,
       ];
-      if (conEmail) params.push(email?.trim().toLowerCase() || null);
+      if (cols.has("email")) {
+        campos.push("email");
+        params.push(email?.trim().toLowerCase() || null);
+      }
+      // El reclamo nace en el área responsable de su categoría (si está configurada)
+      if (cols.has("area")) {
+        campos.push("area");
+        params.push(categoria.rows[0].area || null);
+      }
+      campos.push("prioridad");
       params.push(prioridadPorAdhesiones(0));
+      const insertCols = campos.join(", ");
+      const placeholders = `(${campos.map((_, i) => `$${i + 1}`).join(", ")})`;
 
       const inserted = await client.query<Reclamo>(
         `INSERT INTO reclamos (${insertCols}) VALUES ${placeholders}

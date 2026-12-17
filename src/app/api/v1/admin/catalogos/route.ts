@@ -28,10 +28,11 @@ function errorDuplicado(error: unknown) {
 export async function GET() {
   try {
     const [colsCat, colsUsu] = await Promise.all([columnasTabla("categorias"), columnasTabla("usuarios")]);
-    const [categorias, localidades, usuarios] = await Promise.all([
+    const [categorias, localidades, usuarios, areas] = await Promise.all([
       query(
         `SELECT c.id, c.nombre, c.color, c.icono, c.activa, c.subtipo_requerido,
                 ${colsCat.has("localidades_excluidas") ? "c.localidades_excluidas" : "'{}'::int[] AS localidades_excluidas"},
+                ${colsCat.has("area") ? "c.area" : "''::text AS area"},
                 (SELECT COUNT(*)::int FROM reclamos r WHERE r.categoria_id = c.id) AS reclamos_count
          FROM categorias c ORDER BY c.nombre ASC`
       ),
@@ -42,12 +43,20 @@ export async function GET() {
       ),
       query(
         `SELECT u.id, u.nombre, u.area, u.activo,
+                ${colsUsu.has("rol") ? "u.rol" : "'operario'::text AS rol"},
                 ${colsUsu.has("password_hash") ? "(u.password_hash IS NOT NULL)" : "FALSE"} AS tiene_clave,
                 (SELECT COUNT(*)::int FROM reclamos r WHERE r.asignado_a = u.id) AS asignados_count
          FROM usuarios u ORDER BY u.nombre ASC`
       ).catch(() => []), // la tabla usuarios puede no existir aún en bases sin migrar
+      // Áreas conocidas: de usuarios y categorías (fuente para los selects de derivación)
+      query<{ area: string }>(
+        `SELECT DISTINCT area FROM (
+           SELECT area FROM usuarios WHERE area <> ''
+           ${colsCat.has("area") ? "UNION SELECT area FROM categorias WHERE area <> ''" : ""}
+         ) t ORDER BY area`
+      ).catch(() => []),
     ]);
-    return NextResponse.json({ categorias, localidades, usuarios });
+    return NextResponse.json({ categorias, localidades, usuarios, areas: areas.map((a) => a.area) });
   } catch (error) {
     console.error("GET /api/v1/admin/catalogos", error);
     return NextResponse.json({ error: "No se pudieron cargar los catálogos" }, { status: 500 });
@@ -70,17 +79,19 @@ export async function POST(request: NextRequest) {
     if (tipo === "usuario") {
       const area = String(body?.area || "").trim().slice(0, 80);
       const password = String(body?.password || "");
+      const rol = ["admin", "jefe", "operario"].includes(body?.rol) ? body.rol : "operario";
       if (password && password.length < 6) {
         return NextResponse.json({ error: "La contraseña debe tener al menos 6 caracteres" }, { status: 400 });
       }
-      const conClave = password && (await columnasTabla("usuarios")).has("password_hash");
+      const colsUsu = await columnasTabla("usuarios");
+      const conClave = password && colsUsu.has("password_hash");
+      const conRol = colsUsu.has("rol");
       await query(
-        conClave
-          ? `INSERT INTO usuarios (nombre, area, password_hash) VALUES ($1, $2, $3)`
-          : `INSERT INTO usuarios (nombre, area) VALUES ($1, $2)`,
-        conClave ? [nombre, area, hashPassword(password)] : [nombre, area]
+        `INSERT INTO usuarios (nombre, area${conRol ? ", rol" : ""}${conClave ? ", password_hash" : ""})
+         VALUES ($1, $2${conRol ? ", $3" : ""}${conClave ? `, $${conRol ? 4 : 3}` : ""})`,
+        [nombre, area, ...(conRol ? [rol] : []), ...(conClave ? [hashPassword(password)] : [])]
       );
-      await auditar(request, `Operador creado: ${nombre}${area ? ` (${area})` : ""}`);
+      await auditar(request, `Operador creado: ${nombre}${area ? ` (${area})` : ""} [${rol}]`);
       return NextResponse.json({ ok: true });
     }
 
@@ -147,6 +158,13 @@ export async function PATCH(request: NextRequest) {
         params.push(String(body.area).trim().slice(0, 80));
         sets.push(`area = $${params.length}`);
       }
+      if (body?.rol !== undefined && (await columnasTabla("usuarios")).has("rol")) {
+        if (!["admin", "jefe", "operario"].includes(body.rol)) {
+          return NextResponse.json({ error: "Rol inválido" }, { status: 400 });
+        }
+        params.push(body.rol);
+        sets.push(`rol = $${params.length}`);
+      }
       const password = String(body?.password || "").trim();
       if (password) {
         if (password.length < 6) {
@@ -179,6 +197,13 @@ export async function PATCH(request: NextRequest) {
         if (colsCat.has("localidades_excluidas")) {
           params.push(body.localidades_excluidas);
           sets.push(`localidades_excluidas = $${params.length}`);
+        }
+      }
+      if (body?.area !== undefined) {
+        const colsCat = await columnasTabla("categorias");
+        if (colsCat.has("area")) {
+          params.push(String(body.area).trim().slice(0, 80));
+          sets.push(`area = $${params.length}`);
         }
       }
     }

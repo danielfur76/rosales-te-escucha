@@ -51,8 +51,17 @@ export default function AdminPage() {
   const [operadoresAudit, setOperadoresAudit] = useState<string[]>([]);
   const [filtroOperador, setFiltroOperador] = useState("");
   const [usuarios, setUsuarios] = useState<{ id: number; nombre: string; area: string; activo: boolean }[]>([]);
-  const [sesion, setSesion] = useState<{ u: number | null; n: string; a?: string } | null>(null);
-  const esOperador = sesion?.u != null; // sesión de operador → sin acceso a administración
+  const [areas, setAreas] = useState<string[]>([]);
+  const [filtroArea, setFiltroArea] = useState("");
+  const [sesion, setSesion] = useState<{ u: number | null; n: string; a?: string; r?: string } | null>(null);
+  // null mientras carga la sesión → se asume admin (legacy) hasta saber el rol
+  const esAdmin = sesion == null || sesion.u === null || sesion.r === "admin";
+  const esJefe = !esAdmin && sesion?.r === "jefe";
+  const esOperador = !esAdmin; // sin acceso a administración (operario o jefe)
+  // Permisos por área sobre un reclamo puntual (el servidor los valida igual)
+  const puedeOperar = (area?: string | null) => esAdmin || !area || sesion?.a === area;
+  const puedeAsignar = (area?: string | null) => esAdmin || (esJefe && !!area && sesion?.a === area);
+  const puedeDerivar = (area?: string | null) => esAdmin || (esJefe && (!area || sesion?.a === area));
   const [operador, setOperador] = useState(() =>
     typeof window !== "undefined" ? sessionStorage.getItem("rte_operador") || "" : ""
   );
@@ -74,12 +83,18 @@ export default function AdminPage() {
       if (resAdmin.ok) {
         const dataAdmin = await resAdmin.json();
         setUsuarios(dataAdmin.usuarios || []);
+        setAreas(dataAdmin.areas || []);
       }
       if (resSesion.ok) {
         const dataSesion = await resSesion.json();
         setSesion(dataSesion.sesion || null);
         // Si la sesión es de un operador (no la clave maestra), fija su identidad
         if (dataSesion.sesion?.u != null) setOperador(dataSesion.sesion.n);
+        // Operarios y jefes arrancan filtrados a su área (pueden ver el resto)
+        const s = dataSesion.sesion;
+        if (s?.u != null && s.r !== "admin" && s.a) {
+          setFiltroArea((prev) => prev || s.a);
+        }
       }
     } catch {
       // Los catálogos de filtros son complementarios; no bloquean la vista.
@@ -126,6 +141,7 @@ export default function AdminPage() {
       if (estado) params.set("estado", estado);
       if (categoria) params.set("categoria", categoria);
       if (localidad) params.set("localidad", localidad);
+      if (filtroArea) params.set("area", filtroArea);
       if (soloReiterados) params.set("reiterados", "1");
       const res = await fetch(`/api/v1/admin/reclamos?${params.toString()}`, { cache: "no-store" });
       if (res.status === 401) {
@@ -143,7 +159,7 @@ export default function AdminPage() {
     } finally {
       setCargando(false);
     }
-  }, [q, estado, categoria, localidad, soloReiterados]);
+  }, [q, estado, categoria, localidad, filtroArea, soloReiterados]);
 
   useEffect(() => {
     const timeout = window.setTimeout(cargarStats, 0);
@@ -161,9 +177,10 @@ export default function AdminPage() {
     if (estado) params.set("estado", estado);
     if (categoria) params.set("categoria", categoria);
     if (localidad) params.set("localidad", localidad);
+    if (filtroArea) params.set("area", filtroArea);
     if (soloReiterados) params.set("reiterados", "1");
     return params.toString();
-  }, [q, estado, categoria, localidad, soloReiterados]);
+  }, [q, estado, categoria, localidad, filtroArea, soloReiterados]);
 
   const actualizarEstado = async (reclamo: Reclamo, estadoForzado?: string, notaForzada?: string | null) => {
     const nuevoEstado = estadoForzado || estadosLocales[reclamo.id] || reclamo.estado;
@@ -233,7 +250,7 @@ export default function AdminPage() {
       const dataNovedades = await resNovedades.json();
       if (!resDetalle.ok) throw new Error(dataDetalle.error || "No se pudo abrir el reclamo");
       const enLista = reclamos.find((r) => r.id === id);
-      setDetalle({ ...dataDetalle.reclamo, asignado_a: enLista?.asignado_a ?? null, asignado: enLista?.asignado ?? null, email: enLista?.email ?? null });
+      setDetalle({ ...dataDetalle.reclamo, asignado_a: enLista?.asignado_a ?? null, asignado: enLista?.asignado ?? null, email: enLista?.email ?? null, area: enLista?.area ?? null });
       setEstadosLocales((prev) => ({ ...prev, [id]: dataDetalle.reclamo.estado }));
       setNovedades(dataNovedades.novedades || []);
       setAuditoria(dataNovedades.auditoria || []);
@@ -282,6 +299,25 @@ export default function AdminPage() {
       setMensaje(error instanceof Error ? error.message : "No se pudo asignar");
     } finally {
       setAsignando(false);
+    }
+  };
+
+  const derivar = async (nuevaArea: string) => {
+    if (!detalle || !nuevaArea) return;
+    try {
+      const res = await fetch("/api/v1/admin/derivacion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reclamo_id: detalle.id, area: nuevaArea }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo derivar");
+      setDetalle((prev) => prev ? { ...prev, area: data.area } : prev);
+      setReclamos((prev) => prev.map((r) => (r.id === detalle.id ? { ...r, area: data.area } : r)));
+      setMensaje(`${detalle.codigo} derivado al área ${data.area}`);
+      abrirDetalle(detalle.id); // refresca novedades + auditoría
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo derivar");
     }
   };
 
@@ -345,6 +381,11 @@ export default function AdminPage() {
                 title="Sesión del operador"
               >
                 👤 {sesion.n}{sesion.a ? ` · ${sesion.a}` : ""}
+                {sesion.r && sesion.r !== "operario" && (
+                  <span className="ml-1 rounded-full bg-emerald-200 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                    {sesion.r === "jefe" ? "JEFE" : "ADMIN"}
+                  </span>
+                )}
               </span>
             ) : usuarios.length > 0 && (
               <select
@@ -459,7 +500,7 @@ export default function AdminPage() {
 
         {vista === "reclamos" && (
         <>
-        <div className="mb-4 grid gap-3 rounded-2xl border bg-white p-4 lg:grid-cols-[1fr_170px_200px_170px_auto]">
+        <div className="mb-4 grid gap-3 rounded-2xl border bg-white p-4 lg:grid-cols-[1fr_170px_200px_170px_160px_auto]">
           <input
             className="rounded-lg border bg-white px-3 py-2 text-slate-900"
             placeholder="Buscar código, título, descripción, dirección, barrio o subtipo"
@@ -482,6 +523,17 @@ export default function AdminPage() {
             <option value="">Todas las localidades</option>
             {localidades.map((l) => (
               <option key={l.id} value={l.id}>{l.nombre}</option>
+            ))}
+          </select>
+          <select
+            className="rounded-lg border bg-white px-3 py-2 text-slate-900"
+            value={filtroArea}
+            onChange={(e) => setFiltroArea(e.target.value)}
+            title="Área responsable del reclamo"
+          >
+            <option value="">Todas las áreas</option>
+            {areas.map((a) => (
+              <option key={a} value={a}>{a}</option>
             ))}
           </select>
           <label className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
@@ -514,6 +566,7 @@ export default function AdminPage() {
                 {(soloVencidos ? reclamos.filter(esReclamoVencido) : reclamos).map((r) => {
                   const estadoActual = estadosLocales[r.id] || r.estado;
                   const fotosCount = (r as Reclamo & { fotos_count?: number }).fotos_count ?? 0;
+                  const puede = puedeOperar(r.area);
                   return (
                     <tr key={r.id} className="align-top">
                       <td className="px-4 py-3">
@@ -538,6 +591,11 @@ export default function AdminPage() {
                         <span className="rounded-full px-2 py-1 text-xs font-semibold" style={{ backgroundColor: `${r.categoria?.color}22`, color: r.categoria?.color }}>
                           {r.categoria?.nombre}
                         </span>
+                        {r.area && (
+                          <div className={`mt-1 text-xs font-semibold ${puede ? "text-sky-600" : "text-orange-600"}`} title={puede ? "Área responsable" : "Fuera de tu área — solo lectura"}>
+                            {puede ? "◈" : "🔒"} {r.area}
+                          </div>
+                        )}
                         {fotosCount > 0 && <div className="mt-1 text-xs text-slate-400">{fotosCount} foto{fotosCount > 1 ? "s" : ""}</div>}
                       </td>
                       <td className="px-4 py-3">
@@ -558,8 +616,10 @@ export default function AdminPage() {
                       <td className="px-4 py-3">
                         <div className="flex min-w-44 flex-col gap-2">
                           <select
-                            className="rounded-lg border bg-white px-2 py-1 text-slate-900"
+                            className="rounded-lg border bg-white px-2 py-1 text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
                             value={estadoActual}
+                            disabled={!puede}
+                            title={puede ? undefined : `Área ${r.area} — solo lectura para tu rol`}
                             onChange={(e) => setEstadosLocales((prev) => ({ ...prev, [r.id]: e.target.value }))}
                           >
                             {ESTADOS_RECLAMO.map((e) => (
@@ -569,7 +629,8 @@ export default function AdminPage() {
                           <div className="flex gap-2">
                             <button
                               className="flex-1 rounded-lg bg-rosales px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
-                              disabled={guardandoId === r.id || estadoActual === r.estado}
+                              disabled={!puede || guardandoId === r.id || estadoActual === r.estado}
+                              title={puede ? undefined : `Área ${r.area} — solo lectura para tu rol`}
                               onClick={() => actualizarEstado(r)}
                             >
                               {guardandoId === r.id ? "Guardando…" : "Guardar"}
@@ -623,6 +684,7 @@ export default function AdminPage() {
 
             <div className="mb-3 flex flex-wrap gap-2">
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold" style={{ color: detalle.categoria?.color }}>{detalle.categoria?.nombre}</span>
+              <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-700">Área: {detalle.area || "sin asignar"}</span>
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${estadoClase(detalle.estado)}`}>{estadoLabel(detalle.estado)}</span>
               {esReclamoVencido(detalle) && (
                 <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">Vencido (+7 días)</span>
@@ -630,6 +692,11 @@ export default function AdminPage() {
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${prioridadClase(detalle.prioridad)}`}>Prioridad {prioridadLabel(detalle.prioridad)}</span>
             </div>
 
+            {!puedeOperar(detalle.area) && (
+              <div className="mb-3 rounded-xl border border-orange-200 bg-orange-50 p-3 text-xs font-medium text-orange-800">
+                🔒 Este reclamo corresponde al área <b>{detalle.area}</b> — podés verlo pero no modificarlo.
+              </div>
+            )}
             {detalle.subtipo && <p className="mb-2 text-xs font-semibold text-slate-500">{detalle.subtipo}</p>}
             <p className="mb-3 text-sm text-slate-600">{detalle.descripcion || "Sin descripción"}</p>
 
@@ -663,18 +730,42 @@ export default function AdminPage() {
             {usuarios.length > 0 && (
               <div className="mb-4">
                 <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Asignado a</p>
+                {puedeAsignar(detalle.area) ? (
+                  <select
+                    className="w-full rounded-lg border bg-white px-2 py-2 text-sm text-slate-900"
+                    value={detalle.asignado_a ?? ""}
+                    disabled={asignando}
+                    onChange={(e) => asignar(e.target.value)}
+                  >
+                    <option value="">Sin asignar</option>
+                    {usuarios
+                      .filter((u) => (u.activo || u.id === detalle.asignado_a) && (esAdmin || u.area === sesion?.a))
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>{u.nombre}{u.area ? ` — ${u.area}` : ""}</option>
+                      ))}
+                  </select>
+                ) : (
+                  <p className="text-sm font-medium text-slate-700">
+                    {detalle.asignado?.nombre || "Sin asignar"}
+                    {detalle.asignado?.area ? ` — ${detalle.asignado.area}` : ""}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {puedeDerivar(detalle.area) && areas.length > 0 && (
+              <div className="mb-4">
+                <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Derivar a otra área</p>
                 <select
                   className="w-full rounded-lg border bg-white px-2 py-2 text-sm text-slate-900"
-                  value={detalle.asignado_a ?? ""}
-                  disabled={asignando}
-                  onChange={(e) => asignar(e.target.value)}
+                  value={detalle.area || ""}
+                  onChange={(e) => e.target.value && e.target.value !== detalle.area && derivar(e.target.value)}
                 >
-                  <option value="">Sin asignar</option>
-                  {usuarios.filter((u) => u.activo || u.id === detalle.asignado_a).map((u) => (
-                    <option key={u.id} value={u.id}>{u.nombre}{u.area ? ` — ${u.area}` : ""}</option>
+                  <option value="" disabled={!!detalle.area}>{detalle.area ? "Elegir nueva área…" : "Sin área asignada"}</option>
+                  {areas.filter((a) => a !== detalle.area).map((a) => (
+                    <option key={a} value={a}>{a}</option>
                   ))}
                 </select>
-                {detalle.asignado?.area && <p className="mt-1 text-xs text-slate-400">Área: {detalle.asignado.area}</p>}
               </div>
             )}
 
@@ -682,8 +773,9 @@ export default function AdminPage() {
               <p className="mb-1 text-xs font-semibold uppercase text-slate-400">Cambiar estado</p>
               <div className="flex gap-2">
                 <select
-                  className="flex-1 rounded-lg border bg-white px-2 py-2 text-slate-900"
+                  className="flex-1 rounded-lg border bg-white px-2 py-2 text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
                   value={estadosLocales[detalle.id] || detalle.estado}
+                  disabled={!puedeOperar(detalle.area)}
                   onChange={(e) => setEstadosLocales((prev) => ({ ...prev, [detalle.id]: e.target.value }))}
                 >
                   {ESTADOS_RECLAMO.map((e) => (
@@ -692,7 +784,7 @@ export default function AdminPage() {
                 </select>
                 <button
                   className="rounded-lg bg-rosales px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                  disabled={guardandoId === detalle.id || (estadosLocales[detalle.id] || detalle.estado) === detalle.estado}
+                  disabled={!puedeOperar(detalle.area) || guardandoId === detalle.id || (estadosLocales[detalle.id] || detalle.estado) === detalle.estado}
                   onClick={() => actualizarEstado(detalle)}
                 >
                   Guardar
@@ -739,7 +831,7 @@ export default function AdminPage() {
               🖨️ Orden de trabajo para cuadrilla
             </Link>
 
-            {detalle.estado !== "resuelto" && detalle.estado !== "no_corresponde" && (
+            {esAdmin && detalle.estado !== "resuelto" && detalle.estado !== "no_corresponde" && (
               <div className="mb-4 rounded-xl border border-orange-200 bg-orange-50 p-3">
                 <p className="mb-1 text-xs font-semibold uppercase text-orange-600">Fusionar duplicado</p>
                 <p className="mb-2 text-xs text-slate-500">Si este reclamo repite otro, unilo al principal: se traspasan adhesiones, fotos y novedades.</p>
@@ -778,15 +870,16 @@ export default function AdminPage() {
             <h3 className="mb-2 text-sm font-bold text-slate-800">Novedades internas</h3>
             <div className="mb-2 flex gap-2">
               <input
-                className="flex-1 rounded-lg border bg-white px-3 py-2 text-sm text-slate-900"
-                placeholder="Registrar respuesta o novedad…"
+                className="flex-1 rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 disabled:bg-slate-100"
+                placeholder={puedeOperar(detalle.area) ? "Registrar respuesta o novedad…" : "Solo lectura — reclamo de otra área"}
                 value={nuevaNovedad}
+                disabled={!puedeOperar(detalle.area)}
                 onChange={(e) => setNuevaNovedad(e.target.value)}
                 maxLength={1000}
               />
               <button
                 className="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                disabled={guardandoNovedad || !nuevaNovedad.trim()}
+                disabled={!puedeOperar(detalle.area) || guardandoNovedad || !nuevaNovedad.trim()}
                 onClick={agregarNovedad}
               >
                 {guardandoNovedad ? "…" : "Agregar"}

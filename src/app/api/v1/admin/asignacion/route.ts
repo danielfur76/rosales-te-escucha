@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
-import { withTransaction } from "@/lib/db";
+import { ADMIN_COOKIE, operadorDesdeSesion, puedeAsignarReclamo, rolSesion, sesionEfectiva } from "@/lib/adminAuth";
+import { areaDeReclamo, withTransaction } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -23,11 +23,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Usuario inválido" }, { status: 400 });
     }
 
+    const cookie = request.cookies.get(ADMIN_COOKIE)?.value;
+    const [sesion, areaReclamo] = await Promise.all([sesionEfectiva(cookie), areaDeReclamo(reclamoId)]);
+    if (!puedeAsignarReclamo(sesion, areaReclamo)) {
+      return NextResponse.json(
+        { error: "Solo el administrador o el jefe del área pueden asignar este reclamo" },
+        { status: 403 }
+      );
+    }
+
     const resultado = await withTransaction(async (client) => {
       let nombreUsuario = "Sin asignar";
       if (usuarioId !== null) {
-        const u = await client.query(`SELECT nombre FROM usuarios WHERE id = $1 AND activo = TRUE`, [usuarioId]);
+        const u = await client.query(`SELECT nombre, area FROM usuarios WHERE id = $1 AND activo = TRUE`, [usuarioId]);
         if (!u.rows.length) return { error: "El operador no existe o está inactivo", status: 404 };
+        // Un jefe solo puede asignar a operarios de su propia área
+        if (rolSesion(sesion) === "jefe" && u.rows[0].area !== sesion?.a) {
+          return { error: "Solo podés asignar a operarios de tu área", status: 403 };
+        }
         nombreUsuario = u.rows[0].nombre;
       }
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, firmarSesion, leerSesion } from "@/lib/adminAuth";
+import { ADMIN_COOKIE, firmarSesion, leerSesion, type RolAdmin } from "@/lib/adminAuth";
 import { columnasTabla, query } from "@/lib/db";
 import { verifyPassword } from "@/lib/passwords";
 
@@ -84,15 +84,18 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "Contraseña incorrecta" }, { status: 401 });
       }
       limpiarIntentos(ip);
-      const res = NextResponse.json({ ok: true, sesion: { u: null, n: "Administrador" } });
+      const sesion = { u: null, n: "Administrador", r: "admin" as RolAdmin };
+      const res = NextResponse.json({ ok: true, sesion });
       // Sesión firmada con identidad "Administrador" (no la clave maestra)
-      setCookieSesion(res, await firmarSesion({ u: null, n: "Administrador" }));
+      setCookieSesion(res, await firmarSesion(sesion));
       return res;
     }
 
     // Login por operador
-    const usuarios = await query<{ id: number; nombre: string; area: string; password_hash: string | null }>(
-      `SELECT id, nombre, area, password_hash FROM usuarios WHERE id = $1 AND activo = TRUE`,
+    const tieneRol = (await columnasTabla("usuarios")).has("rol");
+    const usuarios = await query<{ id: number; nombre: string; area: string; rol: string | null; password_hash: string | null }>(
+      `SELECT id, nombre, area, ${tieneRol ? "rol" : "NULL::text AS rol"}, password_hash
+       FROM usuarios WHERE id = $1 AND activo = TRUE`,
       [usuarioId]
     );
     const usuario = usuarios[0];
@@ -101,7 +104,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Contraseña incorrecta" }, { status: 401 });
     }
     limpiarIntentos(ip);
-    const sesion = { u: usuario.id, n: usuario.nombre, a: usuario.area };
+    const rol: RolAdmin = usuario.rol === "admin" || usuario.rol === "jefe" ? usuario.rol : "operario";
+    const sesion = { u: usuario.id, n: usuario.nombre, a: usuario.area, r: rol };
     const res = NextResponse.json({ ok: true, sesion });
     setCookieSesion(res, await firmarSesion(sesion));
     return res;

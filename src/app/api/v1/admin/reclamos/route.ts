@@ -28,11 +28,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Localidad inválida" }, { status: 400 });
     }
 
+    const area = (searchParams.get("area") || "").trim().slice(0, 80) || null;
+
     const [cols, tieneUsuarios] = await Promise.all([columnasReclamos(), existeTablaUsuarios()]);
     const colsNuevas = [
       cols.has("email") ? "r.email" : "NULL::text AS email",
       cols.has("foto_resolucion_url") ? "r.foto_resolucion_url" : "NULL::text AS foto_resolucion_url",
       cols.has("asignado_a") ? "r.asignado_a" : "NULL::int AS asignado_a",
+      cols.has("area") ? "r.area" : "NULL::text AS area",
     ].join(", ");
 
     const reclamos = await query<Reclamo>(
@@ -55,9 +58,10 @@ export async function GET(request: NextRequest) {
         AND ($3::INTEGER IS NULL OR r.categoria_id = $3)
         AND ($4::INTEGER IS NULL OR r.localidad_id = $4)
         AND ($5::BOOLEAN IS NOT TRUE OR r.adhesiones_count > 0)
+        AND ($6::TEXT IS NULL OR ${cols.has("area") ? "r.area" : "NULL::text"} = $6)
       ORDER BY r.created_at DESC
       LIMIT 500`,
-      [q || null, estado, categoriaId, localidadId, reiterados]
+      [q || null, estado, categoriaId, localidadId, reiterados, area]
     );
 
     return NextResponse.json({ reclamos });

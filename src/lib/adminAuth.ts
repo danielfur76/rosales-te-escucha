@@ -1,10 +1,13 @@
 export const ADMIN_COOKIE = "rte_admin";
 const COOKIE_SALT = "rte_admin_v1";
 
+export type RolAdmin = "admin" | "jefe" | "operario";
+
 export interface SesionAdmin {
   u: number | null; // usuario_id — null para la clave maestra
   n: string; // nombre del operador
   a?: string; // área
+  r?: RolAdmin; // rol — ausente en sesiones viejas (u=null → admin, resto → operario)
 }
 
 function secret(): string {
@@ -45,16 +48,59 @@ export async function leerSesion(token: string | undefined): Promise<SesionAdmin
   }
 }
 
-// Sesión de administrador total = clave maestra (u: null).
-// Sesión de operador = usuario individual (u: id) — permisos limitados.
-export function esSesionAdministrador(sesion: SesionAdmin | null): boolean {
-  return sesion !== null && sesion.u === null;
+// Rol efectivo de la sesión. La clave maestra (u: null) siempre es admin;
+// sesiones viejas sin rol se tratan como operario.
+export function rolSesion(sesion: SesionAdmin | null): RolAdmin {
+  if (!sesion) return "operario";
+  if (sesion.u === null) return "admin";
+  if (sesion.r === "admin" || sesion.r === "jefe") return sesion.r;
+  return "operario";
 }
 
-// True si la cookie es una sesión de operador (sin permisos de administración).
+// Sesión con permisos de administración total: clave maestra o usuario con rol admin.
+export function esSesionAdministrador(sesion: SesionAdmin | null): boolean {
+  return rolSesion(sesion) === "admin";
+}
+
+// True si la cookie es una sesión sin permisos de administración.
 export async function esSesionOperador(cookie: string | undefined): Promise<boolean> {
   const sesion = await leerSesion(cookie);
-  return sesion !== null && sesion.u !== null;
+  return sesion !== null && !esSesionAdministrador(sesion);
+}
+
+// Sesión efectiva del request: la firmada, o una sesión admin sintética si
+// la cookie es el token legacy de clave maestra emitido antes del login por operador.
+export async function sesionEfectiva(cookie: string | undefined): Promise<SesionAdmin | null> {
+  const sesion = await leerSesion(cookie);
+  if (sesion) return sesion;
+  const password = process.env.ADMIN_PASSWORD;
+  if (password && cookie && cookie === (await adminToken(password))) {
+    return { u: null, n: "Administrador", r: "admin" };
+  }
+  return null;
+}
+
+// --- Permisos por área ---
+// Regla: ver todo, tocar lo propio. Un reclamo sin área asignada puede
+// operarlo cualquier operador (transición suave hasta configurar áreas).
+
+export function puedeOperarReclamo(sesion: SesionAdmin | null, areaReclamo: string | null): boolean {
+  if (esSesionAdministrador(sesion)) return true;
+  if (!areaReclamo) return true;
+  return sesion?.a === areaReclamo;
+}
+
+// Asignar a operarios: admin siempre; jefe solo reclamos de su área.
+export function puedeAsignarReclamo(sesion: SesionAdmin | null, areaReclamo: string | null): boolean {
+  if (esSesionAdministrador(sesion)) return true;
+  return rolSesion(sesion) === "jefe" && !!areaReclamo && sesion?.a === areaReclamo;
+}
+
+// Derivar (cambiar el área del reclamo): admin siempre; jefe si el reclamo
+// está en su área o todavía sin área.
+export function puedeDerivarReclamo(sesion: SesionAdmin | null, areaReclamo: string | null): boolean {
+  if (esSesionAdministrador(sesion)) return true;
+  return rolSesion(sesion) === "jefe" && (!areaReclamo || sesion?.a === areaReclamo);
 }
 
 // Nombre del operador de la sesión firmada; cae al valor del body si no hay sesión.

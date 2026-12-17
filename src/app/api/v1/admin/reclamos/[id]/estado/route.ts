@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ADMIN_COOKIE, operadorDesdeSesion } from "@/lib/adminAuth";
-import { columnasReclamos, withTransaction } from "@/lib/db";
+import { ADMIN_COOKIE, operadorDesdeSesion, puedeOperarReclamo, sesionEfectiva } from "@/lib/adminAuth";
+import { areaDeReclamo, columnasReclamos, withTransaction } from "@/lib/db";
 import { esEstadoReclamo } from "@/lib/reclamos";
 import { notificarEstado } from "@/lib/email";
 import type { Reclamo } from "@/types";
@@ -41,7 +41,17 @@ export async function PATCH(
       );
     }
 
-    const cols = await columnasReclamos();
+    const [cols, sesion, area] = await Promise.all([
+      columnasReclamos(),
+      sesionEfectiva(request.cookies.get(ADMIN_COOKIE)?.value),
+      areaDeReclamo(id),
+    ]);
+    if (!puedeOperarReclamo(sesion, area)) {
+      return NextResponse.json(
+        { error: `Este reclamo corresponde al área ${area} — solo lectura para tu rol` },
+        { status: 403 }
+      );
+    }
     const tieneFotoRes = cols.has("foto_resolucion_url");
 
     const reclamo = await withTransaction(async (client) => {

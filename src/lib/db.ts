@@ -92,6 +92,17 @@ export function invalidarUsuarioActivo(id: number): void {
   activoCache.delete(id);
 }
 
+// Área actual del reclamo. Devuelve null si el reclamo no existe, no tiene
+// área o la columna aún no existe en la base (migración pendiente).
+export async function areaDeReclamo(id: string): Promise<string | null> {
+  if (!(await columnasReclamos()).has("area")) return null;
+  const rows = await query<{ area: string | null }>(
+    `SELECT area FROM reclamos WHERE id = $1`,
+    [id]
+  ).catch(() => []);
+  return rows[0]?.area || null;
+}
+
 export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await getPool().connect();
   try {
