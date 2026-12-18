@@ -1442,7 +1442,7 @@ export default function MapaReclamos() {
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt className="text-slate-500">Desarrollado por</dt>
-                    <dd className="font-semibold text-slate-900">Daniel Fernando Furno</dd>
+                    <dd className="font-semibold text-slate-900">Lic. D.F. Furno</dd>
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt className="text-slate-500">Cobertura</dt>
